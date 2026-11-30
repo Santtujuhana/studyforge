@@ -71,6 +71,8 @@
         <div class="lang-switch" role="group" aria-label="UI Language">
           <button type="button" class="lang-btn active" data-ui-lang="en">EN</button>
           <button type="button" class="lang-btn" data-ui-lang="fi">FI</button>
+          <button type="button" class="lang-btn" data-ui-lang="tr">TR</button>
+          <button type="button" class="lang-btn" data-ui-lang="sv">SV</button>
         </div>
         <div class="sidebar-actions">
           <button class="btn btn-ghost btn-sm" id="btn-theme-toggle" title="Toggle Dark/Light Mode" aria-label="Toggle theme">
@@ -81,6 +83,10 @@
           <button class="btn btn-ghost btn-sm" id="btn-open-settings">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             <span data-i18n="aiSettings">AI &amp; Settings</span>
+          </button>
+          <button class="btn btn-ghost btn-sm" id="btn-open-report">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+            <span data-i18n="reportBtn">Report / Feedback</span>
           </button>
           <button class="btn btn-primary btn-sm hidden" id="btn-install-sidebar">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -100,6 +106,8 @@
         <div class="lang-switch compact" role="group" aria-label="UI Language">
           <button type="button" class="lang-btn active" data-ui-lang="en">EN</button>
           <button type="button" class="lang-btn" data-ui-lang="fi">FI</button>
+          <button type="button" class="lang-btn" data-ui-lang="tr">TR</button>
+          <button type="button" class="lang-btn" data-ui-lang="sv">SV</button>
         </div>
         <button class="icon-btn" id="btn-mobile-theme" aria-label="Toggle theme">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
@@ -159,12 +167,27 @@
 
       <!-- VIEW 1: LIBRARY -->
       <section class="view active" id="view-library" aria-labelledby="heading-library">
+        <!-- Quick-Start Welcome Guide -->
+        <div class="welcome-card hidden" id="welcome-guide-card">
+          <div class="welcome-head">
+            <strong data-i18n="welcomeTitle">Welcome to StudyForge — 3 Quick Steps</strong>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-dismiss-welcome" data-i18n="welcomeDismissBtn">Got it</button>
+          </div>
+          <div class="welcome-steps">
+            <div data-i18n="welcomeStep1">1. Drop PDFs, .pptx slides, .docx notes, or snap a photo.</div>
+            <div data-i18n="welcomeStep2">2. Pick Practice Quiz, Timed Exam, Flashcards, Match, or Cheat Sheet.</div>
+            <div data-i18n="welcomeStep3">3. Share quizzes by QR link or set your Exam Date countdown.</div>
+          </div>
+        </div>
+
         <div class="view-header">
           <div>
             <h1 id="heading-library" data-i18n="libraryTitle">Study Library</h1>
             <p class="subtitle" data-i18n="librarySubtitle">Upload your school PDFs, lecture slides, or notes. Everything stays locally in your browser.</p>
           </div>
           <div class="header-actions">
+            <button class="btn btn-secondary" id="btn-snap-photo" data-i18n="snapPhotoBtn">📷 Snap Notes</button>
+            <input type="file" id="snap-photo-input" accept="image/*" capture="environment" hidden />
             <button class="btn btn-secondary" id="btn-open-paste-notes" data-i18n="pasteNotesBtn">Paste Notes</button>
             <button class="btn btn-secondary" id="btn-open-exam-dates" data-i18n="examDatesBtn">Exam Dates</button>
             <button class="btn btn-secondary" id="btn-open-occlusion" data-i18n="occlusionBtn">Diagram Occlusion</button>
@@ -174,6 +197,7 @@
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
               <span data-i18n="loadSamples">Load Sample Study PDFs</span>
             </button>
+            <button class="btn btn-ghost" id="btn-library-report" data-i18n="reportBtn">Report / Feedback</button>
             <button class="btn btn-primary hidden" id="btn-create-from-selected">
               <span id="create-selected-label">Create Exam (0)</span>
             </button>
@@ -377,6 +401,8 @@
                   <option value="auto" data-i18n="langAuto">Auto-detect from PDF</option>
                   <option value="English" data-i18n="langEn">English</option>
                   <option value="Finnish" data-i18n="langFi">Finnish (Suomi)</option>
+                  <option value="Swedish">Swedish (Svenska)</option>
+                  <option value="Turkish">Turkish (Türkçe)</option>
                 </select>
               </div>
 
@@ -419,6 +445,24 @@
 
       <!-- VIEW 3: STUDY ARENA -->
       <section class="view" id="view-arena" aria-labelledby="heading-arena">
+        <div class="focus-bar no-print" id="focus-bar">
+          <div class="inline-actions wrap">
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-focus-mode" data-i18n="focusModeStudy">Focus 25m</button>
+            <span class="focus-timer-display" id="focus-timer-display">25:00</span>
+            <button type="button" class="btn btn-primary btn-xs" id="btn-focus-toggle" data-i18n="focusStart">Start</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-focus-reset" data-i18n="focusReset">Reset</button>
+            <span class="topic-chip" id="focus-pomo-count">🍅 0</span>
+          </div>
+          <div class="inline-actions wrap">
+            <select id="focus-noise-select" class="input-compact" aria-label="Study soundscape" style="min-width:130px;padding:4px 8px;">
+              <option value="off" data-i18n="noiseOff">Soundscape: Off</option>
+              <option value="brown" data-i18n="noiseBrown">Brown Noise</option>
+              <option value="rain" data-i18n="noiseRain">Gentle Rain</option>
+            </select>
+            <button type="button" class="btn btn-secondary btn-xs" id="btn-sound-toggle">🔊 <span id="sound-toggle-label" data-i18n="soundOn">SFX On</span></button>
+          </div>
+        </div>
+
         <div class="empty-state" id="arena-empty">
           <div class="empty-illustration">
             <svg viewBox="0 0 64 64" width="60" height="60" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -562,6 +606,7 @@
           <label data-i18n="backupLabel">Backup &amp; Data Management</label>
           <div class="inline-actions wrap">
             <button type="button" class="btn btn-secondary btn-sm" id="btn-check-updates" data-i18n="checkUpdatesBtn">Check for Updates</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-settings-report" data-i18n="reportBtn">Report / Feedback</button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-export-data" data-i18n="exportBackup">Export Backup (.json)</button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-import-data" data-i18n="importBackup">Import Backup</button>
             <input type="file" id="import-file-input" accept=".json,application/json" hidden />
@@ -824,6 +869,40 @@
     </div>
   </div>
 
+  <!-- MODAL: REPORT / FEEDBACK -->
+  <div class="modal-backdrop hidden" id="modal-report" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="report-modal-title" data-i18n="reportModalTitle">Send Feedback or Report Issue</h2>
+        <button class="icon-btn modal-close" data-close-modal="modal-report" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="report-category" data-i18n="reportCatLabel">Category</label>
+          <select id="report-category" class="input">
+            <option value="bug" data-i18n="reportCatBug">Bug / Something broken</option>
+            <option value="question" data-i18n="reportCatQuestion">Odd / Unclear question</option>
+            <option value="idea" data-i18n="reportCatIdea">Feature idea</option>
+          </select>
+        </div>
+        <div class="report-attached-box hidden" id="report-attached-wrap">
+          <div style="font-size:0.76rem;font-weight:700;text-transform:uppercase;color:var(--text-subtle);margin-bottom:4px;" data-i18n="reportAttachedQ">Attached Question</div>
+          <div id="report-attached-text" style="font-size:0.86rem;"></div>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="report-details-input" data-i18n="reportDetailsLabel">What happened or what should we improve?</label>
+          <textarea id="report-details-input" class="input short-textarea" style="min-height:140px;" placeholder="Describe what happened, which PDF/course you used, or your idea..." data-i18n-placeholder="reportDetailsPlaceholder"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-report" data-i18n="cancelBtn">Cancel</button>
+        <button type="button" class="btn btn-secondary" id="btn-report-copy" data-i18n="reportCopyBtn">Copy Report</button>
+        <button type="button" class="btn btn-secondary hidden" id="btn-report-share" data-i18n="reportShareBtn">Share Report</button>
+        <button type="button" class="btn btn-primary" id="btn-report-github" data-i18n="reportSendGithubBtn">Open GitHub Issue</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
@@ -839,6 +918,7 @@
   <script src="js/ocr.js"></script>
   <script src="js/occlusion.js"></script>
   <script src="js/study-tools.js"></script>
+  <script src="js/polish-tools.js"></script>
   <script src="js/sample-data.js"></script>
   <script src="js/app.js"></script>
 </body>

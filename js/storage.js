@@ -11,6 +11,8 @@
   const EXAM_DATES_KEY = 'studyforge_exam_dates';
   const REMINDER_PREFS_KEY = 'studyforge_reminder_prefs';
   const MATCH_BEST_KEY = 'studyforge_match_best';
+  const REPORTS_KEY = 'studyforge_reports';
+  const POMODORO_KEY = 'studyforge_pomodoros';
   const FALLBACK_PREFIX = 'studyforge_store_';
 
   const BOX_INTERVALS_MS = [
@@ -25,6 +27,7 @@
     theme: 'light',
     uiLanguage: 'en',
     dailyGoal: 20,
+    soundEnabled: true,
     aiProvider: 'none',
     apiKey: '',
     aiModel: 'gemini-2.5-flash',
@@ -495,6 +498,41 @@
     saveExamDates({});
   }
 
+  function getReports() {
+    try {
+      const raw = global.localStorage.getItem(REPORTS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_err) {
+      return [];
+    }
+  }
+
+  function saveReport(entry) {
+    const list = getReports();
+    list.unshift(Object.assign({ id: uid('rep'), createdAt: Date.now() }, entry || {}));
+    try {
+      global.localStorage.setItem(REPORTS_KEY, JSON.stringify(list.slice(0, 50)));
+    } catch (_err) {}
+    return list;
+  }
+
+  function getPomodoroCount() {
+    try {
+      return Math.max(0, parseInt(global.localStorage.getItem(POMODORO_KEY) || '0', 10) || 0);
+    } catch (_err) {
+      return 0;
+    }
+  }
+
+  function incrementPomodoroCount() {
+    const next = getPomodoroCount() + 1;
+    try {
+      global.localStorage.setItem(POMODORO_KEY, String(next));
+    } catch (_err) {}
+    return next;
+  }
+
   StudyForge.Storage = {
     uid,
     getSettings,
@@ -511,6 +549,10 @@
     saveReminderPrefs,
     getMatchBestMs,
     saveMatchBestMs,
+    getReports,
+    saveReport,
+    getPomodoroCount,
+    incrementPomodoroCount,
     documents: {
       getAll: () => getAll('documents'),
       get: (id) => getById('documents', id),

@@ -225,15 +225,20 @@ code {
 
 .lang-switch {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(4, 1fr);
   background: var(--surface-2);
   padding: 3px;
   border-radius: var(--radius-sm);
-  gap: 3px;
+  gap: 2px;
 }
 .lang-switch.compact {
   display: inline-grid;
-  min-width: 72px;
+  grid-template-columns: repeat(4, 1fr);
+  min-width: 112px;
+}
+.lang-switch.compact .lang-btn {
+  padding: 4px 6px;
+  font-size: 0.72rem;
 }
 .lang-btn {
   border: none;
@@ -1603,6 +1608,81 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 
 @media (max-width: 920px) {
   .readiness-grid { grid-template-columns: 1fr; }
+}
+
+.welcome-card {
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface));
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  margin-bottom: 18px;
+}
+.welcome-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--accent-ink);
+}
+.welcome-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.focus-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 8px 14px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-sm);
+}
+.focus-timer-display {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.96rem;
+  color: var(--text);
+  min-width: 52px;
+}
+
+.flashcard {
+  touch-action: pan-y;
+}
+.flashcard.dragging { transition: none; }
+.swipe-badge {
+  position: absolute;
+  top: 14px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.swipe-badge.right { left: 16px; background: var(--success-soft); color: var(--success-ink); border: 2px solid var(--success); }
+.swipe-badge.left { right: 16px; background: var(--danger-soft); color: var(--danger-ink); border: 2px solid var(--danger); }
+
+.report-attached-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 920px) {
+  .welcome-steps { grid-template-columns: 1fr; }
 }
 
 .qr-section {

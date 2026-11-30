@@ -12,6 +12,7 @@
   const Ocr = StudyForge.Ocr;
   const Occlusion = StudyForge.Occlusion;
   const StudyTools = StudyForge.StudyTools;
+  const Polish = StudyForge.Polish;
   const SampleData = StudyForge.SampleData;
 
   const t = (key, vars) => I18n.t(key, vars);
@@ -31,6 +32,12 @@
     activeOccDeck: null,
     occStudyMode: false,
     reminderDismissed: false,
+    skippedPrompts: new Set(),
+    reportQuestion: null,
+    focusMode: 'study',
+    focusRunning: false,
+    focusRemainingSec: 25 * 60,
+    focusInterval: null,
     ocrTargetDocId: null,
     settings: Storage.getSettings(),
     selectedDocIds: new Set(),
@@ -169,7 +176,7 @@
   }
 
   function applyUiLanguage(lang) {
-    const chosen = lang === 'fi' ? 'fi' : 'en';
+    const chosen = ['en', 'fi', 'tr', 'sv'].includes(lang) ? lang : 'en';
     I18n.setLanguage(chosen);
     document.querySelectorAll('.lang-btn[data-ui-lang]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.uiLang === chosen);
@@ -177,6 +184,7 @@
     applyTheme(state.settings.theme);
     updateEngineBadges();
     updateCreateModeUi();
+    renderFocusBarUi();
 
     const iosBannerText = $('install-banner-text');
     const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
@@ -585,6 +593,11 @@
   }
 
   function renderLibrary() {
+    const welcome = $('welcome-guide-card');
+    if (welcome) {
+      const dismissed = global.localStorage.getItem('studyforge_welcome_dismissed') === '1';
+      welcome.classList.toggle('hidden', dismissed);
+    }
     renderExamCountdownBar();
     renderOcclusionDecksSection();
     const grid = $('doc-grid');
@@ -1405,9 +1418,13 @@
               <span class="q-badge type">${escapeHtml(formatTypeLabel(q.type))}</span>
               <span class="q-badge diff-${escapeHtml(q.difficulty || 'medium')}">${escapeHtml(formatDiffLabel(q.difficulty || 'medium'))}</span>
             </div>
-            <button type="button" class="flag-btn ${isFlagged ? 'flagged' : ''}" id="btn-flag-question">
-              ${escapeHtml(isFlagged ? t('flaggedBtn') : t('flagBtn'))}
-            </button>
+            <div class="inline-actions">
+              ${isPractice && exam.sourceDocIds && exam.sourceDocIds.length ? `<button type="button" class="btn btn-ghost btn-xs" id="btn-swap-question" title="Swap question">↻ ${escapeHtml(t('swapQuestionBtn'))}</button>` : ''}
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-report-question">⚑ ${escapeHtml(t('reportQuestionBtn'))}</button>
+              <button type="button" class="flag-btn ${isFlagged ? 'flagged' : ''}" id="btn-flag-question">
+                ${escapeHtml(isFlagged ? t('flaggedBtn') : t('flagBtn'))}
+              </button>
+            </div>
           </div>
 
           <h2 class="question-prompt">${escapeHtml(q.prompt).replace(/\n/g, '<br>')}</h2>
@@ -1540,12 +1557,64 @@
       });
     });
 
+    const swapBtn = $('btn-swap-question');
+    if (swapBtn) {
+      swapBtn.addEventListener('click', () => swapCurrentQuestion(exam));
+    }
+    const repQBtn = $('btn-report-question');
+    if (repQBtn) {
+      repQBtn.addEventListener('click', () => openReportModal(q));
+    }
+
     container.querySelectorAll('[data-jump-idx]').forEach((pill) => {
       pill.addEventListener('click', () => {
         state.activeIndex = parseInt(pill.dataset.jumpIdx, 10);
         renderActiveQuestion();
       });
     });
+  }
+
+  async function swapCurrentQuestion(exam) {
+    if (!exam || !exam.questions) return;
+    const oldQ = exam.questions[state.activeIndex];
+    if (!oldQ) return;
+    state.skippedPrompts.add((oldQ.prompt || '').trim().toLowerCase());
+    exam.questions.forEach((item) => state.skippedPrompts.add((item.prompt || '').trim().toLowerCase()));
+
+    const docs = (exam.sourceDocIds && exam.sourceDocIds.length)
+      ? state.documents.filter((d) => exam.sourceDocIds.includes(d.id))
+      : state.documents;
+    if (!docs.length) {
+      showToast(t('toastNoBackupQuestions'), 'warning');
+      return;
+    }
+
+    try {
+      const pool = LocalGen.generateQuestions(docs, {
+        count: 30,
+        difficulty: 'mixed',
+        types: [oldQ.type || 'mcq', 'mcq', 'tf', 'fill'],
+        pageFilters: {},
+        language: (exam.config && exam.config.language) || state.settings.outputLanguage || 'auto'
+      });
+      const candidate = pool.find((cand) => !state.skippedPrompts.has((cand.prompt || '').trim().toLowerCase()));
+      if (!candidate) {
+        showToast(t('toastNoBackupQuestions'), 'warning');
+        return;
+      }
+
+      candidate.id = Storage.uid('q');
+      exam.questions[state.activeIndex] = candidate;
+      delete state.answers[oldQ.id];
+      delete state.checkedMap[oldQ.id];
+      delete state.guessedMap[oldQ.id];
+      await Storage.exams.save(exam);
+      persistExamProgress();
+      renderActiveQuestion();
+      showToast(t('toastQuestionSwapped'), 'success');
+    } catch (_err) {
+      showToast(t('toastNoBackupQuestions'), 'warning');
+    }
   }
 
   function checkCurrentPracticeAnswer() {
@@ -1555,7 +1624,9 @@
       showToast(t('toastEnterAnswerFirst'), 'warning');
       return;
     }
-    state.checkedMap[q.id] = LocalGen.gradeAnswer(q, ans, I18n.getLanguage());
+    const graded = LocalGen.gradeAnswer(q, ans, I18n.getLanguage());
+    state.checkedMap[q.id] = graded;
+    if (Polish) Polish.playSound(graded.isCorrect ? 'correct' : 'wrong', state.settings.soundEnabled);
     persistExamProgress();
     renderActiveQuestion();
   }
@@ -1659,6 +1730,7 @@
 
     renderArenaVisibility();
     renderResultsView();
+    if (Polish) Polish.playSound('complete', state.settings.soundEnabled);
   }
 
   // ---------- Results & Review View ----------
@@ -1747,6 +1819,7 @@
           <button class="btn btn-secondary" id="btn-retake-full">${escapeHtml(t('retakeFull'))}</button>
           <button class="btn btn-secondary" id="btn-edit-results">${escapeHtml(t('editQuestionsBtn'))}</button>
           <button class="btn btn-secondary" id="btn-share-results">${escapeHtml(t('shareQuizBtn'))}</button>
+          <button class="btn btn-secondary" id="btn-score-card">📸 ${escapeHtml(t('scoreCardBtn'))}</button>
           <button class="btn btn-ghost" id="btn-results-new-exam">${escapeHtml(t('createNewExam'))}</button>
         </div>
       </div>
@@ -1856,6 +1929,25 @@
 
     const shareResBtn = $('btn-share-results');
     if (shareResBtn) shareResBtn.addEventListener('click', () => openShareModal(exam, attempt));
+
+    const scoreCardBtn = $('btn-score-card');
+    if (scoreCardBtn && Polish) {
+      scoreCardBtn.addEventListener('click', async () => {
+        const streak = Storage.getStudyStreakStats(state.settings.dailyGoal).currentStreak;
+        await Polish.shareOrDownloadScoreCard({
+          title: exam.title,
+          modeLabel: attempt.mode === 'exam' ? t('modeExamTitle') : t('modePracticeTitle'),
+          scorePct: pct,
+          grade,
+          stats: [
+            { label: t('correctStat'), value: `${attempt.correctCount}/${attempt.totalCount}` },
+            { label: t('timeSpentStat'), value: formatDuration(attempt.durationSec) },
+            { label: 'STREAK', value: `${streak}d` }
+          ]
+        });
+        showToast(t('toastScoreCardSaved'), 'success');
+      });
+    }
 
     container.querySelectorAll('.btn-show-source').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2063,6 +2155,8 @@
 
         <div class="flashcard-stage">
           <div class="flashcard ${state.flashcardFlipped ? 'flipped' : ''}" id="active-flashcard" tabindex="0" role="button" aria-label="Flip flashcard">
+            <span class="swipe-badge right" id="swipe-badge-right">${escapeHtml(t('swipeMasteredTag'))}</span>
+            <span class="swipe-badge left" id="swipe-badge-left">${escapeHtml(t('swipeLearningTag'))}</span>
             <div class="flashcard-face">
               <span class="flashcard-side-label">${escapeHtml(t('fcFrontHint'))}</span>
               <div class="flashcard-main-text">${escapeHtml(card.front).replace(/\n/g, '<br>')}</div>
@@ -2079,6 +2173,7 @@
             </div>
           </div>
         </div>
+        <div class="helper-text" style="text-align:center;margin:-6px 0 12px;font-size:0.78rem;">${escapeHtml(t('swipeHint'))}</div>
 
         <div class="flashcard-controls">
           <button class="btn btn-secondary" id="btn-fc-prev">&larr; ${escapeHtml(t('prevBtn'))}</button>
@@ -2091,10 +2186,70 @@
       </div>
     `;
 
-    $('active-flashcard').addEventListener('click', (e) => {
+    const cardEl = $('active-flashcard');
+    const badgeRight = $('swipe-badge-right');
+    const badgeLeft = $('swipe-badge-left');
+    let dragStartX = null;
+    let dragDeltaX = 0;
+
+    cardEl.addEventListener('pointerdown', (e) => {
       if (e.target.closest('.btn-fc-show-source')) return;
+      dragStartX = e.clientX;
+      dragDeltaX = 0;
+      cardEl.classList.add('dragging');
+      if (cardEl.setPointerCapture) {
+        try { cardEl.setPointerCapture(e.pointerId); } catch (_err) {}
+      }
+    });
+
+    cardEl.addEventListener('pointermove', (e) => {
+      if (dragStartX === null) return;
+      dragDeltaX = e.clientX - dragStartX;
+      if (Math.abs(dragDeltaX) < 10) return;
+      const rot = Math.max(-14, Math.min(14, dragDeltaX * 0.06));
+      const baseFlip = state.flashcardFlipped ? 'rotateY(180deg) ' : '';
+      cardEl.style.transform = `${baseFlip}translateX(${dragDeltaX}px) rotate(${rot}deg)`;
+      if (badgeRight) badgeRight.style.opacity = dragDeltaX > 25 ? String(Math.min(1, dragDeltaX / 95)) : '0';
+      if (badgeLeft) badgeLeft.style.opacity = dragDeltaX < -25 ? String(Math.min(1, -dragDeltaX / 95)) : '0';
+    });
+
+    const markAndAdvance = (isMastered) => {
+      stopSpeech();
+      card.mastered = isMastered;
+      Storage.recordStudyActivity(1);
+      updateStreakSidebarPill();
+      if (Polish) Polish.playSound(isMastered ? 'correct' : 'wrong', state.settings.soundEnabled);
+      state.flashcardIdx = (state.flashcardIdx + 1) % Math.max(1, deck.length);
+      state.flashcardFlipped = false;
+      renderFlashcards();
+    };
+
+    const endSwipe = () => {
+      if (dragStartX === null) return;
+      cardEl.classList.remove('dragging');
+      const dx = dragDeltaX;
+      dragStartX = null;
+      dragDeltaX = 0;
+      cardEl.style.transform = '';
+      if (badgeRight) badgeRight.style.opacity = '0';
+      if (badgeLeft) badgeLeft.style.opacity = '0';
+
+      if (dx > 88) {
+        markAndAdvance(true);
+      } else if (dx < -88) {
+        markAndAdvance(false);
+      }
+    };
+
+    cardEl.addEventListener('pointerup', endSwipe);
+    cardEl.addEventListener('pointercancel', endSwipe);
+
+    cardEl.addEventListener('click', (e) => {
+      if (e.target.closest('.btn-fc-show-source')) return;
+      if (Math.abs(dragDeltaX) > 12) return;
       state.flashcardFlipped = !state.flashcardFlipped;
-      $('active-flashcard').classList.toggle('flipped', state.flashcardFlipped);
+      cardEl.classList.toggle('flipped', state.flashcardFlipped);
+      if (Polish) Polish.playSound('flip', state.settings.soundEnabled);
     });
 
     const fcSrcBtn = container.querySelector('.btn-fc-show-source');
@@ -2268,6 +2423,7 @@
           ${ms.newBest ? `<div class="topic-chip" style="background:var(--success-soft);color:var(--success-ink);margin-bottom:14px;">🏆 ${escapeHtml(t('matchNewBest'))}</div>` : ''}
           <div class="inline-actions" style="justify-content:center;flex-wrap:wrap;">
             <button type="button" class="btn btn-primary" id="btn-match-again">${escapeHtml(t('matchPlayAgain'))}</button>
+            <button type="button" class="btn btn-secondary" id="btn-match-score-card">📸 ${escapeHtml(t('scoreCardBtn'))}</button>
             <button type="button" class="btn btn-secondary" id="btn-match-create">${escapeHtml(t('createNewExam'))}</button>
           </div>
         </div>
@@ -2275,6 +2431,24 @@
       $('btn-match-again').addEventListener('click', () => {
         startMatchSession(ms.title, ms.allPairs, ms.docKey);
       });
+      if ($('btn-match-score-card') && Polish) {
+        $('btn-match-score-card').addEventListener('click', async () => {
+          const streak = Storage.getStudyStreakStats(state.settings.dailyGoal).currentStreak;
+          await Polish.shareOrDownloadScoreCard({
+            isMatch: true,
+            title: ms.title,
+            modeLabel: t('modeMatchTitle'),
+            matchTime: `${totalSec}s`,
+            newBest: ms.newBest,
+            stats: [
+              { label: 'PAIRS', value: String(ms.allPairs.length) },
+              { label: 'MISTAKES', value: String(ms.mistakes) },
+              { label: 'STREAK', value: `${streak}d` }
+            ]
+          });
+          showToast(t('toastScoreCardSaved'), 'success');
+        });
+      }
       $('btn-match-create').addEventListener('click', () => switchView('create'));
       return;
     }
@@ -2318,6 +2492,7 @@
         ms.selectedLeftId = null;
         ms.selectedRightId = null;
         ms.wrongPair = null;
+        if (Polish) Polish.playSound('match', state.settings.soundEnabled);
 
         if (ms.matchedIds.size >= ms.leftOrder.length) {
           ms.elapsedMs += Date.now() - ms.roundStartMs;
@@ -2330,12 +2505,14 @@
           } else {
             ms.completed = true;
             ms.newBest = Storage.saveMatchBestMs(ms.docKey, ms.elapsedMs);
+            if (Polish) Polish.playSound('complete', state.settings.soundEnabled);
           }
         }
         renderMatchGame();
       } else {
         ms.mistakes++;
         ms.wrongPair = { left: ms.selectedLeftId, right: ms.selectedRightId };
+        if (Polish) Polish.playSound('wrong', state.settings.soundEnabled);
         renderMatchGame();
         setTimeout(() => {
           if (!state.matchSession) return;
@@ -3034,6 +3211,142 @@
     openModal('modal-settings');
   }
 
+  function renderFocusBarUi() {
+    const disp = $('focus-timer-display');
+    const toggleBtn = $('btn-focus-toggle');
+    const modeBtn = $('btn-focus-mode');
+    const pomoPill = $('focus-pomo-count');
+    const soundLbl = $('sound-toggle-label');
+    if (disp) disp.textContent = formatDuration(state.focusRemainingSec);
+    if (toggleBtn) toggleBtn.textContent = state.focusRunning ? t('focusPause') : t('focusStart');
+    if (modeBtn) modeBtn.textContent = state.focusMode === 'study' ? t('focusModeStudy') : t('focusModeBreak');
+    if (pomoPill) pomoPill.textContent = `🍅 ${Storage.getPomodoroCount()}`;
+    if (soundLbl) soundLbl.textContent = state.settings.soundEnabled === false ? t('soundOff') : t('soundOn');
+  }
+
+  function resetFocusTimer() {
+    if (state.focusInterval) {
+      clearInterval(state.focusInterval);
+      state.focusInterval = null;
+    }
+    state.focusRunning = false;
+    state.focusRemainingSec = state.focusMode === 'study' ? 25 * 60 : 5 * 60;
+    renderFocusBarUi();
+  }
+
+  function toggleFocusTimer() {
+    if (state.focusRunning) {
+      if (state.focusInterval) clearInterval(state.focusInterval);
+      state.focusInterval = null;
+      state.focusRunning = false;
+      renderFocusBarUi();
+      return;
+    }
+    state.focusRunning = true;
+    state.focusInterval = setInterval(() => {
+      state.focusRemainingSec = Math.max(0, state.focusRemainingSec - 1);
+      if (state.focusRemainingSec <= 0) {
+        clearInterval(state.focusInterval);
+        state.focusInterval = null;
+        state.focusRunning = false;
+        if (state.focusMode === 'study') {
+          Storage.incrementPomodoroCount();
+        }
+        if (Polish) Polish.playSound('complete', state.settings.soundEnabled);
+        showToast(t('toastPomodoroDone'), 'success');
+        state.focusMode = state.focusMode === 'study' ? 'break' : 'study';
+        state.focusRemainingSec = state.focusMode === 'study' ? 25 * 60 : 5 * 60;
+      }
+      renderFocusBarUi();
+    }, 1000);
+    renderFocusBarUi();
+  }
+
+  function openReportModal(attachedQuestion) {
+    state.reportQuestion = attachedQuestion || null;
+    const catSel = $('report-category');
+    const attWrap = $('report-attached-wrap');
+    const attText = $('report-attached-text');
+    const details = $('report-details-input');
+    const shareBtn = $('btn-report-share');
+
+    if (catSel) catSel.value = attachedQuestion ? 'question' : 'bug';
+    if (attWrap && attText) {
+      attWrap.classList.toggle('hidden', !attachedQuestion);
+      if (attachedQuestion) {
+        attText.textContent = `${attachedQuestion.prompt || ''} (${attachedQuestion.sourceDocName || ''} · p.${attachedQuestion.sourcePage || 1})`;
+      }
+    }
+    if (details) details.value = '';
+    if (shareBtn) shareBtn.classList.toggle('hidden', typeof navigator.share !== 'function');
+    openModal('modal-report');
+  }
+
+  async function handleSnapPhotoUpload(file) {
+    if (!file) return;
+    const subjectVal = ($('upload-subject-input') && $('upload-subject-input').value.trim()) || 'General';
+    const uiLang = state.settings.uiLanguage || 'en';
+    const ocrLang = uiLang === 'fi' ? 'fin+eng' : (uiLang === 'tr' ? 'tur+eng' : (uiLang === 'sv' ? 'swe+eng' : 'eng+fin'));
+    const progressWrap = $('upload-progress');
+    const progressFill = $('upload-progress-fill');
+    const progressText = $('upload-progress-text');
+
+    if (progressWrap) progressWrap.classList.remove('hidden');
+    showToast(t('toastSnapProcessing'), '');
+
+    try {
+      const parsedImg = await Ocr.runOcrOnImageFile(file, ocrLang, (pct, msg) => {
+        if (progressFill) progressFill.style.width = `${pct}%`;
+        if (progressText) progressText.textContent = msg;
+      });
+      parsedImg.id = Storage.uid('doc');
+      parsedImg.subject = subjectVal;
+      parsedImg.topics = PdfParser.deriveTopics ? PdfParser.deriveTopics(parsedImg.pages) : [];
+      await Storage.documents.save(parsedImg);
+      state.selectedDocIds.add(parsedImg.id);
+      state.createSelectedDocIds.add(parsedImg.id);
+      await reloadData();
+      renderLibrary();
+
+      if ((parsedImg.wordCount || 0) >= 15) {
+        const questions = LocalGen.generateQuestions([parsedImg], {
+          count: 5,
+          difficulty: 'mixed',
+          types: ['mcq', 'tf', 'fill'],
+          pageFilters: {},
+          language: state.settings.outputLanguage || 'auto'
+        });
+        if (questions.length) {
+          const snapExam = {
+            id: Storage.uid('exm'),
+            title: `${parsedImg.name.replace(/\.[^.]+$/, '')} Snap Quiz`,
+            mode: 'practice',
+            engine: 'local',
+            sourceDocIds: [parsedImg.id],
+            sourceDocNames: [parsedImg.name],
+            config: { count: questions.length, difficulty: 'mixed', types: ['mcq', 'tf', 'fill'], timeLimitMin: 0 },
+            questions,
+            createdAt: Date.now(),
+            status: 'in_progress',
+            savedState: null
+          };
+          await Storage.exams.save(snapExam);
+          await reloadData();
+          startExamSession(snapExam);
+          switchView('arena');
+          showToast(t('toastSnapQuizReady', { n: questions.length }), 'success');
+          return;
+        }
+      }
+      showToast(`${parsedImg.name} (${parsedImg.wordCount} ${t('wordsWord')})`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Could not process photo.', 'error');
+    } finally {
+      if (progressWrap) progressWrap.classList.add('hidden');
+      if (progressFill) progressFill.style.width = '0%';
+    }
+  }
+
   // ---------- Initialization & Event Wiring ----------
   function wireEvents() {
     document.querySelectorAll('[data-view]').forEach((btn) => {
@@ -3053,6 +3366,103 @@
     $('btn-open-settings').addEventListener('click', openSettingsModal);
     $('btn-mobile-settings').addEventListener('click', openSettingsModal);
     $('sidebar-engine-pill').addEventListener('click', openSettingsModal);
+    if ($('btn-open-report')) $('btn-open-report').addEventListener('click', () => openReportModal(null));
+    if ($('btn-settings-report')) $('btn-settings-report').addEventListener('click', () => { closeAllModals(); openReportModal(null); });
+    if ($('btn-library-report')) $('btn-library-report').addEventListener('click', () => openReportModal(null));
+    if ($('btn-dismiss-welcome')) {
+      $('btn-dismiss-welcome').addEventListener('click', () => {
+        global.localStorage.setItem('studyforge_welcome_dismissed', '1');
+        if ($('welcome-guide-card')) $('welcome-guide-card').classList.add('hidden');
+      });
+    }
+    if ($('btn-snap-photo') && $('snap-photo-input')) {
+      $('btn-snap-photo').addEventListener('click', () => $('snap-photo-input').click());
+      $('snap-photo-input').addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (f) handleSnapPhotoUpload(f);
+      });
+    }
+
+    if ($('btn-focus-mode')) {
+      $('btn-focus-mode').addEventListener('click', () => {
+        state.focusMode = state.focusMode === 'study' ? 'break' : 'study';
+        resetFocusTimer();
+      });
+    }
+    if ($('btn-focus-toggle')) $('btn-focus-toggle').addEventListener('click', toggleFocusTimer);
+    if ($('btn-focus-reset')) $('btn-focus-reset').addEventListener('click', resetFocusTimer);
+    if ($('focus-noise-select')) {
+      $('focus-noise-select').addEventListener('change', (e) => {
+        if (Polish) Polish.setNoiseMode(e.target.value);
+      });
+    }
+    if ($('btn-sound-toggle')) {
+      $('btn-sound-toggle').addEventListener('click', () => {
+        const nextSound = state.settings.soundEnabled === false;
+        state.settings = Storage.saveSettings({ soundEnabled: nextSound });
+        renderFocusBarUi();
+        if (Polish && nextSound) Polish.playSound('flip', true);
+      });
+    }
+
+    const collectReportOpts = () => ({
+      category: ($('report-category') && $('report-category').value) || 'bug',
+      details: ($('report-details-input') && $('report-details-input').value.trim()) || '',
+      uiLanguage: state.settings.uiLanguage || 'en',
+      question: state.reportQuestion
+    });
+
+    if ($('btn-report-copy')) {
+      $('btn-report-copy').addEventListener('click', async () => {
+        const opts = collectReportOpts();
+        if (!opts.details && !opts.question) {
+          showToast(t('toastReportEmpty'), 'warning');
+          return;
+        }
+        const text = Polish ? Polish.buildReportText(opts) : opts.details;
+        Storage.saveReport(opts);
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          }
+          showToast(t('toastReportCopied'), 'success');
+          closeAllModals();
+        } catch (_err) {
+          showToast(t('toastReportCopied'), 'success');
+        }
+      });
+    }
+    if ($('btn-report-share')) {
+      $('btn-report-share').addEventListener('click', async () => {
+        const opts = collectReportOpts();
+        if (!opts.details && !opts.question) {
+          showToast(t('toastReportEmpty'), 'warning');
+          return;
+        }
+        const text = Polish ? Polish.buildReportText(opts) : opts.details;
+        Storage.saveReport(opts);
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: 'StudyForge Feedback', text });
+            closeAllModals();
+          } catch (_err) {}
+        }
+      });
+    }
+    if ($('btn-report-github')) {
+      $('btn-report-github').addEventListener('click', () => {
+        const opts = collectReportOpts();
+        if (!opts.details && !opts.question) {
+          showToast(t('toastReportEmpty'), 'warning');
+          return;
+        }
+        Storage.saveReport(opts);
+        const url = Polish ? Polish.buildGitHubIssueUrl(opts) : 'https://github.com/Santtujuhana/studyforge/issues/new';
+        global.open(url, '_blank', 'noopener');
+        closeAllModals();
+      });
+    }
 
     const dz = $('upload-dropzone');
     const fileInput = $('file-input');
@@ -3695,6 +4105,7 @@
     applyUiLanguage(state.settings.uiLanguage || 'en');
     applyTheme(state.settings.theme);
     updateEngineBadges();
+    renderFocusBarUi();
     wireEvents();
     setupPwaFeatures();
     await reloadData();
