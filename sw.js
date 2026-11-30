@@ -1,4 +1,4 @@
-const CACHE_NAME = 'studyforge-v5';
+const CACHE_NAME = 'studyforge-v6';
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const APP_SHELL = [
   './js/ai-generator.js',
   './js/share.js',
   './js/ocr.js',
+  './js/study-tools.js',
   './js/sample-data.js',
   './js/app.js',
   './manifest.webmanifest',
@@ -46,11 +47,11 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
   const isSameOrigin = url.origin === self.location.origin;
-  const isPdfJsCdn = url.hostname === 'cdnjs.cloudflare.com';
+  const isCdnLib = url.hostname === 'cdnjs.cloudflare.com' || url.hostname === 'cdn.jsdelivr.net';
 
-  if (!isSameOrigin && !isPdfJsCdn) return;
+  if (!isSameOrigin && !isCdnLib) return;
 
-  if (isPdfJsCdn) {
+  if (isCdnLib) {
     // Cache-first for CDN PDF.js & worker so PDFs parse offline on phones after first visit
     event.respondWith(
       caches.match(req).then((cached) => {

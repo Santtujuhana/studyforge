@@ -8,6 +8,8 @@
   const STORES = ['documents', 'exams', 'attempts', 'weakSpots'];
   const SETTINGS_KEY = 'studyforge_settings';
   const STUDY_LOG_KEY = 'studyforge_study_log';
+  const EXAM_DATES_KEY = 'studyforge_exam_dates';
+  const MATCH_BEST_KEY = 'studyforge_match_best';
   const FALLBACK_PREFIX = 'studyforge_store_';
 
   const BOX_INTERVALS_MS = [
@@ -329,6 +331,47 @@
     };
   }
 
+  function getExamDates() {
+    try {
+      const raw = global.localStorage.getItem(EXAM_DATES_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_err) {
+      return {};
+    }
+  }
+
+  function saveExamDates(map) {
+    try {
+      global.localStorage.setItem(EXAM_DATES_KEY, JSON.stringify(map || {}));
+    } catch (_err) {}
+    return getExamDates();
+  }
+
+  function getMatchBestMs(key) {
+    try {
+      const raw = global.localStorage.getItem(MATCH_BEST_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed[key] === 'number' ? parsed[key] : null;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  function saveMatchBestMs(key, ms) {
+    try {
+      const raw = global.localStorage.getItem(MATCH_BEST_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      const prev = typeof parsed[key] === 'number' ? parsed[key] : Infinity;
+      if (ms < prev) {
+        parsed[key] = ms;
+        global.localStorage.setItem(MATCH_BEST_KEY, JSON.stringify(parsed));
+        return true;
+      }
+    } catch (_err) {}
+    return false;
+  }
+
   async function exportAll() {
     const [documents, exams, attempts, weakSpots] = await Promise.all([
       getAll('documents'),
@@ -345,6 +388,7 @@
       attempts,
       weakSpots,
       studyLog: getStudyLog(),
+      examDates: getExamDates(),
       settings: {
         theme: settings.theme,
         uiLanguage: settings.uiLanguage,
@@ -401,6 +445,9 @@
       const merged = Object.assign({}, getStudyLog(), payload.studyLog);
       saveStudyLog(merged);
     }
+    if (payload.examDates && typeof payload.examDates === 'object') {
+      saveExamDates(Object.assign({}, getExamDates(), payload.examDates));
+    }
     if (payload.settings && typeof payload.settings === 'object') {
       saveSettings(payload.settings);
     }
@@ -410,6 +457,7 @@
   async function clearAllData() {
     await Promise.all(STORES.map((s) => clearStore(s)));
     saveStudyLog({});
+    saveExamDates({});
   }
 
   StudyForge.Storage = {
@@ -422,6 +470,10 @@
     recordQuestionOutcome,
     recordStudyActivity,
     getStudyStreakStats,
+    getExamDates,
+    saveExamDates,
+    getMatchBestMs,
+    saveMatchBestMs,
     documents: {
       getAll: () => getAll('documents'),
       get: (id) => getById('documents', id),

@@ -6,9 +6,9 @@
   <title>StudyForge — School PDFs to Practice Tests &amp; Exams</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
-  <meta name="theme-color" content="#4F46E5" id="meta-theme-color" />
+  <meta name="theme-color" content="#FFFFFF" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="StudyForge" />
   <meta name="mobile-web-app-capable" content="yes" />
   <link rel="stylesheet" href="css/styles.css" />
@@ -153,6 +153,8 @@
             <p class="subtitle" data-i18n="librarySubtitle">Upload your school PDFs, lecture slides, or notes. Everything stays locally in your browser.</p>
           </div>
           <div class="header-actions">
+            <button class="btn btn-secondary" id="btn-open-paste-notes" data-i18n="pasteNotesBtn">Paste Notes</button>
+            <button class="btn btn-secondary" id="btn-open-exam-dates" data-i18n="examDatesBtn">Exam Dates</button>
             <button class="btn btn-secondary" id="btn-import-shared-quiz" data-i18n="importSharedBtn">Import Quiz</button>
             <input type="file" id="shared-quiz-file-input" accept=".json,.studyforge.json,application/json" hidden />
             <button class="btn btn-secondary" id="btn-load-samples">
@@ -164,6 +166,9 @@
             </button>
           </div>
         </div>
+
+        <!-- Exam Countdowns Bar -->
+        <div class="countdown-bar hidden" id="exam-countdown-bar"></div>
 
         <!-- Upload Dropzone -->
         <div class="dropzone" id="upload-dropzone" tabindex="0" role="button" aria-label="Upload PDF or text study materials">
@@ -288,6 +293,14 @@
                   <div class="mode-card-title" data-i18n="modeFlashTitle">Flashcards</div>
                   <div class="mode-card-desc" data-i18n="modeFlashDesc">Active recall flip-cards generated from key terms &amp; concepts</div>
                 </button>
+                <button type="button" class="mode-card" data-mode="match">
+                  <div class="mode-card-title" data-i18n="modeMatchTitle">Tap-to-Match</div>
+                  <div class="mode-card-desc" data-i18n="modeMatchDesc">Fast touch-friendly term pairing game against the stopwatch</div>
+                </button>
+                <button type="button" class="mode-card" data-mode="cheatsheet">
+                  <div class="mode-card-title" data-i18n="modeCheatTitle">Cheat Sheet</div>
+                  <div class="mode-card-desc" data-i18n="modeCheatDesc">Auto-extracted definitions, formulas, standards &amp; tables</div>
+                </button>
               </div>
             </div>
 
@@ -401,6 +414,8 @@
         <div class="arena-active hidden" id="arena-session"></div>
         <div class="arena-results hidden" id="arena-results"></div>
         <div class="arena-flashcards hidden" id="arena-flashcards"></div>
+        <div class="arena-match hidden" id="arena-match"></div>
+        <div class="arena-cheatsheet hidden" id="arena-cheatsheet"></div>
       </section>
 
       <!-- VIEW 4: HISTORY & STATS -->
@@ -441,12 +456,24 @@
     </main>
   </div>
 
-  <!-- Mobile Bottom Navigation -->
+  <!-- Mobile Bottom Navigation (Floating Dock) -->
   <nav class="mobile-nav" aria-label="Mobile navigation">
-    <button class="mobile-nav-btn active" data-view="library" data-i18n="mobLibrary">Library</button>
-    <button class="mobile-nav-btn" data-view="create" data-i18n="mobCreate">Create</button>
-    <button class="mobile-nav-btn" data-view="arena" data-i18n="mobArena">Arena</button>
-    <button class="mobile-nav-btn" data-view="history" data-i18n="mobHistory">History</button>
+    <button class="mobile-nav-btn active" data-view="library">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span data-i18n="mobLibrary">Library</span>
+    </button>
+    <button class="mobile-nav-btn" data-view="create">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+      <span data-i18n="mobCreate">Create</span>
+    </button>
+    <button class="mobile-nav-btn" data-view="arena">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+      <span data-i18n="mobArena">Arena</span>
+    </button>
+    <button class="mobile-nav-btn" data-view="history">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/></svg>
+      <span data-i18n="mobHistory">History</span>
+    </button>
   </nav>
 
   <!-- MODAL: SETTINGS -->
@@ -598,13 +625,92 @@
           </div>
         </div>
         <div class="topic-chip hidden" id="share-quiz-warn" style="background:var(--warning-soft);color:var(--warning-ink);margin-bottom:12px;" data-i18n="shareLinkLongWarn">This quiz is quite large; if a messaging app clips the link, share the .studyforge.json file below instead.</div>
-        <div class="inline-actions wrap">
+        <div class="qr-section" id="share-qr-wrap">
+          <div class="qr-box">
+            <canvas id="share-qr-canvas" width="200" height="200"></canvas>
+          </div>
+          <div class="helper-text" id="share-qr-note" style="margin:8px 0 0;text-align:center;" data-i18n="qrScanHint">Friends can scan this QR code with their phone camera to open the quiz instantly.</div>
+        </div>
+        <div class="inline-actions wrap" style="margin-top:14px;">
           <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-native-share" data-i18n="nativeShareBtn">Share via...</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-download-quiz-file" data-i18n="downloadQuizFileBtn">Download Quiz File (.studyforge.json)</button>
         </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-ghost" data-close-modal="modal-share-quiz" data-i18n="closeBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PASTE NOTES -->
+  <div class="modal-backdrop hidden" id="modal-paste-notes" role="dialog" aria-modal="true" aria-labelledby="modal-paste-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modal-paste-title" data-i18n="pasteModalTitle">Paste Study Notes</h2>
+        <button class="icon-btn modal-close" data-close-modal="modal-paste-notes" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="paste-title-input" data-i18n="pasteTitleLabel">Note Title</label>
+            <input type="text" id="paste-title-input" class="input" placeholder="e.g. Lecture 4 Summary" />
+          </div>
+          <div class="form-group">
+            <label for="paste-subject-input" data-i18n="subjectLabel">Subject:</label>
+            <input type="text" id="paste-subject-input" class="input" placeholder="e.g. Valmistustekniikka" list="subject-suggestions" />
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="paste-content-input" data-i18n="pasteContentLabel">Notes / Text (supports headings and | tables)</label>
+          <textarea id="paste-content-input" class="input short-textarea" style="min-height:200px;" placeholder="Paste Moodle notes, lecture text, definitions, or formulas..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-paste-notes" data-i18n="cancelBtn">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-save-pasted-notes" data-i18n="addNotesBtn">Add to Library</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EXAM DATES -->
+  <div class="modal-backdrop hidden" id="modal-exam-dates" role="dialog" aria-modal="true" aria-labelledby="modal-dates-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modal-dates-title" data-i18n="examDatesTitle">Subject Exam Countdowns</h2>
+        <button class="icon-btn modal-close" data-close-modal="modal-exam-dates" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="exam-dates-list" class="doc-pages-list" style="margin-top:0;margin-bottom:14px;"></div>
+        <div class="inline-actions wrap">
+          <input type="text" id="new-exam-subject-input" class="input-compact" placeholder="Add subject..." data-i18n-placeholder="addSubjectPlaceholder" list="subject-suggestions" />
+          <input type="date" id="new-exam-date-input" class="input-compact" />
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-add-exam-date-row">+</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-exam-dates" data-i18n="cancelBtn">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-save-exam-dates" data-i18n="saveDatesBtn">Save Dates</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: QUESTION EDITOR -->
+  <div class="modal-backdrop hidden" id="modal-edit-exam" role="dialog" aria-modal="true" aria-labelledby="modal-edit-exam-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2 id="modal-edit-exam-title" data-i18n="editModalTitle">Edit &amp; Curate Questions</h2>
+        <button class="icon-btn modal-close" data-close-modal="modal-edit-exam" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="edit-exam-questions-list" class="doc-pages-list" style="margin-top:0;"></div>
+        <div style="margin-top:14px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-add-custom-question" data-i18n="addQuestionBtn">+ Add Custom Question</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-edit-exam" data-i18n="cancelBtn">Cancel</button>
+        <button type="button" class="btn btn-secondary" id="btn-save-edited-exam" data-i18n="saveChangesBtn">Save Changes</button>
+        <button type="button" class="btn btn-primary" id="btn-save-share-exam" data-i18n="saveAndShareBtn">Save &amp; Share</button>
       </div>
     </div>
   </div>
@@ -621,6 +727,7 @@
   <script src="js/ai-generator.js"></script>
   <script src="js/share.js"></script>
   <script src="js/ocr.js"></script>
+  <script src="js/study-tools.js"></script>
   <script src="js/sample-data.js"></script>
   <script src="js/app.js"></script>
 </body>

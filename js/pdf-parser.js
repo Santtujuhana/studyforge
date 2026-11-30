@@ -619,6 +619,7 @@
 
   StudyForge.PdfParser = {
     parseFile,
+    parsePlainTextDocument,
     parsePageRangeFilter,
     cleanPageText,
     extractTablesFromText,

@@ -9,6 +9,7 @@
   const AiGen = StudyForge.AiGenerator;
   const Share = StudyForge.Share;
   const Ocr = StudyForge.Ocr;
+  const StudyTools = StudyForge.StudyTools;
   const SampleData = StudyForge.SampleData;
 
   const t = (key, vars) => I18n.t(key, vars);
@@ -21,6 +22,8 @@
     weakSpots: [],
     rawPdfBuffers: new Map(),
     shareExam: null,
+    editExam: null,
+    editDraftQuestions: [],
     ocrTargetDocId: null,
     settings: Storage.getSettings(),
     selectedDocIds: new Set(),
@@ -57,7 +60,18 @@
     flashcards: [],
     flashcardIdx: 0,
     flashcardFlipped: false,
-    flashcardUnmasteredOnly: false
+    flashcardUnmasteredOnly: false,
+    handsFreeActive: false,
+    handsFreeTimer: null,
+    isSpeaking: false,
+
+    // Tap-to-Match game
+    matchSession: null,
+    matchTimer: null,
+
+    // Cheat Sheet
+    cheatSheet: null,
+    cheatSheetQuery: ''
   };
 
   function $(id) {
@@ -137,7 +151,7 @@
     const lbl = $('theme-toggle-label');
     if (lbl) lbl.textContent = th === 'dark' ? t('lightMode') : t('darkMode');
     const metaTheme = $('meta-theme-color');
-    if (metaTheme) metaTheme.setAttribute('content', th === 'dark' ? '#0B1120' : '#4F46E5');
+    if (metaTheme) metaTheme.setAttribute('content', th === 'dark' ? '#131C31' : '#FFFFFF');
   }
 
   function toggleTheme() {
@@ -169,6 +183,8 @@
       if (state.activeExam) renderActiveQuestion();
       else if (state.activeAttempt && state.activeResultsExam) renderResultsView();
       else if (state.flashcards.length) renderFlashcards();
+      else if (state.matchSession) renderMatchGame();
+      else if (state.cheatSheet) renderCheatSheet();
     }
   }
 
@@ -207,8 +223,30 @@
     }
   }
 
+  function stopSpeech() {
+    if (state.handsFreeTimer) {
+      clearTimeout(state.handsFreeTimer);
+      state.handsFreeTimer = null;
+    }
+    state.handsFreeActive = false;
+    state.isSpeaking = false;
+    if (global.speechSynthesis && typeof global.speechSynthesis.cancel === 'function') {
+      global.speechSynthesis.cancel();
+    }
+  }
+
+  function stopMatchTimer() {
+    if (state.matchTimer) {
+      clearInterval(state.matchTimer);
+      state.matchTimer = null;
+    }
+  }
+
   // ---------- View Navigation ----------
   function switchView(viewName) {
+    if (viewName !== 'arena') {
+      stopSpeech();
+    }
     state.view = viewName;
     document.querySelectorAll('.view').forEach((el) => el.classList.remove('active'));
     const target = $(`view-${viewName}`);
@@ -256,7 +294,52 @@
   }
 
   // ---------- Library View ----------
+  function renderExamCountdownBar() {
+    const bar = $('exam-countdown-bar');
+    if (!bar) return;
+    const dates = Storage.getExamDates();
+    const entries = Object.entries(dates).filter(([, dateStr]) => Boolean(dateStr));
+    if (!entries.length) {
+      bar.classList.add('hidden');
+      bar.innerHTML = '';
+      return;
+    }
+
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const pills = entries
+      .map(([subj, dateStr]) => {
+        const parts = dateStr.split('-').map((n) => parseInt(n, 10));
+        if (parts.length !== 3) return null;
+        const targetMs = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
+        const diffDays = Math.round((targetMs - todayStart) / 86400000);
+        return { subj, dateStr, diffDays };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.diffDays - b.diffDays);
+
+    if (!pills.length) {
+      bar.classList.add('hidden');
+      return;
+    }
+
+    bar.classList.remove('hidden');
+    bar.innerHTML = pills.map((p) => {
+      const cls = p.diffDays <= 2 && p.diffDays >= 0 ? 'urgent' : (p.diffDays <= 7 && p.diffDays >= 0 ? 'soon' : '');
+      const daysText = p.diffDays === 0 ? t('examToday') : (p.diffDays < 0 ? t('examPassed') : t('daysLeft', { n: p.diffDays }));
+      const subjDocs = state.documents.filter((d) => (d.subject || '').toLowerCase() === p.subj.toLowerCase());
+      const words = subjDocs.reduce((s, d) => s + (d.wordCount || 0), 0);
+      const rec = p.diffDays > 0 && words > 0 ? ` · ${t('dailyRec', { n: Math.max(5, Math.min(40, Math.ceil(words / (p.diffDays * 35)))) })}` : '';
+      return `<button type="button" class="countdown-pill ${cls}" data-countdown-subj="${escapeHtml(p.subj)}">📅 ${escapeHtml(p.subj)}: ${escapeHtml(daysText)}${escapeHtml(rec)}</button>`;
+    }).join('');
+
+    bar.querySelectorAll('[data-countdown-subj]').forEach((btn) => {
+      btn.addEventListener('click', openExamDatesModal);
+    });
+  }
+
   function renderLibrary() {
+    renderExamCountdownBar();
     const grid = $('doc-grid');
     const empty = $('library-empty');
     const pillsWrap = $('subject-filter-pills');
@@ -654,15 +737,22 @@
 
   function updateCreateModeUi() {
     const isFlash = state.mode === 'flashcards';
+    const isMatch = state.mode === 'match';
+    const isCheat = state.mode === 'cheatsheet';
     const isTimed = state.mode === 'exam';
+    const hideQuizOpts = isFlash || isMatch || isCheat;
 
-    $('difficulty-group').classList.toggle('hidden', isFlash);
-    $('question-types-group').classList.toggle('hidden', isFlash);
+    const countGroup = $('question-count-range') && $('question-count-range').closest('.form-group');
+    if (countGroup) countGroup.classList.toggle('hidden', isCheat);
+    $('difficulty-group').classList.toggle('hidden', hideQuizOpts);
+    $('question-types-group').classList.toggle('hidden', hideQuizOpts);
     $('time-limit-group').classList.toggle('hidden', !isTimed);
 
     const lbl = $('btn-generate-label');
     if (lbl) {
       if (isFlash) lbl.textContent = t('btnGenFlash');
+      else if (isMatch) lbl.textContent = t('btnGenMatch');
+      else if (isCheat) lbl.textContent = t('btnGenCheat');
       else if (isTimed) lbl.textContent = t('btnGenExam');
       else lbl.textContent = t('btnGenPractice');
     }
@@ -683,12 +773,12 @@
     }
 
     const types = Array.from(document.querySelectorAll('#type-selector input:checked')).map((el) => el.value);
-    if (state.mode !== 'flashcards' && !types.length) {
+    if ((state.mode === 'practice' || state.mode === 'exam') && !types.length) {
       showToast(t('toastSelectTypeFirst'), 'warning');
       return;
     }
 
-    if (state.engine === 'ai' && !isAiConfigured()) {
+    if (state.engine === 'ai' && (state.mode === 'practice' || state.mode === 'exam' || state.mode === 'flashcards') && !isAiConfigured()) {
       showToast('Configure an AI API key in Settings, or switch to Smart Local Engine.', 'warning');
       openSettingsModal();
       return;
@@ -704,6 +794,20 @@
 
     try {
       const title = ($('exam-title-input').value || '').trim() || `${selectedDocs[0].name}`;
+
+      if (state.mode === 'cheatsheet') {
+        const sheet = StudyTools.buildCheatSheet(selectedDocs, pageFilters, chosenLanguage);
+        startCheatSheetSession(title, sheet);
+        switchView('arena');
+        return;
+      }
+
+      if (state.mode === 'match') {
+        const built = StudyTools.buildMatchPairs(selectedDocs, state.questionCount, pageFilters, chosenLanguage);
+        startMatchSession(title, built.pairs, selectedDocs.map((d) => d.id).join(','));
+        switchView('arena');
+        return;
+      }
 
       if (state.mode === 'flashcards') {
         const aiSettings = Object.assign({}, state.settings, { outputLanguage: chosenLanguage });
@@ -775,10 +879,14 @@
 
   function startExamSession(exam, resumeSaved) {
     stopTimer();
+    stopSpeech();
+    stopMatchTimer();
     state.activeExam = exam;
     state.activeAttempt = null;
     state.activeResultsExam = null;
     state.flashcards = [];
+    state.matchSession = null;
+    state.cheatSheet = null;
 
     const saved = resumeSaved && exam.savedState ? exam.savedState : null;
     state.activeIndex = saved ? (saved.activeIndex || 0) : 0;
@@ -837,11 +945,15 @@
     const hasSession = Boolean(state.activeExam);
     const hasResults = Boolean(state.activeAttempt && state.activeResultsExam);
     const hasFlash = state.flashcards.length > 0;
+    const hasMatch = Boolean(state.matchSession);
+    const hasCheat = Boolean(state.cheatSheet);
 
-    $('arena-empty').classList.toggle('hidden', hasSession || hasResults || hasFlash);
+    $('arena-empty').classList.toggle('hidden', hasSession || hasResults || hasFlash || hasMatch || hasCheat);
     $('arena-session').classList.toggle('hidden', !hasSession);
     $('arena-results').classList.toggle('hidden', !hasResults || hasSession);
     $('arena-flashcards').classList.toggle('hidden', !hasFlash || hasSession || hasResults);
+    $('arena-match').classList.toggle('hidden', !hasMatch || hasSession || hasResults || hasFlash);
+    $('arena-cheatsheet').classList.toggle('hidden', !hasCheat || hasSession || hasResults || hasFlash || hasMatch);
   }
 
   function renderActiveQuestion() {
@@ -878,8 +990,9 @@
           </div>
           <div class="progress-bar-track"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
         </div>
-        <div class="inline-actions">
+        <div class="inline-actions wrap">
           ${timerHtml}
+          <button class="btn btn-ghost btn-sm" id="btn-arena-edit">${escapeHtml(t('editQuestionsBtn'))}</button>
           <button class="btn btn-secondary btn-sm" id="btn-arena-share">${escapeHtml(t('shareQuizBtn'))}</button>
           <button class="btn btn-primary btn-sm" id="btn-arena-finish">${escapeHtml(isPractice ? t('finishViewSummary') : t('submitExamBtn'))}</button>
         </div>
@@ -1083,6 +1196,8 @@
       else finalizeExamAttempt();
     };
     $('btn-arena-finish').addEventListener('click', finishFn);
+    const editArenaBtn = $('btn-arena-edit');
+    if (editArenaBtn) editArenaBtn.addEventListener('click', () => openEditExamModal(exam));
     const shareArenaBtn = $('btn-arena-share');
     if (shareArenaBtn) shareArenaBtn.addEventListener('click', () => openShareModal(exam));
     const lastBtn = $('btn-finish-last');
@@ -1279,6 +1394,7 @@
         <div class="results-actions no-print">
           ${missedQuestions.length > 0 ? `<button class="btn btn-primary" id="btn-retake-missed">${escapeHtml(t('retakeMissed', { n: missedQuestions.length }))}</button>` : ''}
           <button class="btn btn-secondary" id="btn-retake-full">${escapeHtml(t('retakeFull'))}</button>
+          <button class="btn btn-secondary" id="btn-edit-results">${escapeHtml(t('editQuestionsBtn'))}</button>
           <button class="btn btn-secondary" id="btn-share-results">${escapeHtml(t('shareQuizBtn'))}</button>
           <button class="btn btn-ghost" id="btn-results-new-exam">${escapeHtml(t('createNewExam'))}</button>
         </div>
@@ -1378,6 +1494,9 @@
       startExamSession(exam);
     });
 
+    const editResBtn = $('btn-edit-results');
+    if (editResBtn) editResBtn.addEventListener('click', () => openEditExamModal(exam));
+
     const shareResBtn = $('btn-share-results');
     if (shareResBtn) shareResBtn.addEventListener('click', () => openShareModal(exam));
 
@@ -1455,12 +1574,69 @@
     attempt.scorePct = Math.round((earned / Math.max(1, exam.questions.length)) * 100);
   }
 
-  // ---------- Flashcards Mode ----------
+  // ---------- Flashcards Mode (with Read-Aloud & Anki Export) ----------
+  function pickSpeechLang(text) {
+    const sample = (text || '').toLowerCase();
+    if (/[äöå]/i.test(sample) || /\b(on|ja|että|joka|tarkoittaa|voidaan)\b/.test(sample)) return 'fi-FI';
+    return I18n.getLanguage() === 'fi' ? 'fi-FI' : 'en-US';
+  }
+
+  function speakText(text, onEnd) {
+    if (!global.speechSynthesis || typeof global.SpeechSynthesisUtterance !== 'function') {
+      showToast(t('toastNoSpeech'), 'warning');
+      if (onEnd) onEnd();
+      return;
+    }
+    global.speechSynthesis.cancel();
+    const utter = new global.SpeechSynthesisUtterance(String(text || '').replace(/\n+/g, '. '));
+    utter.lang = pickSpeechLang(text);
+    utter.rate = 0.98;
+    utter.onend = () => {
+      state.isSpeaking = false;
+      if (onEnd) onEnd();
+    };
+    utter.onerror = () => {
+      state.isSpeaking = false;
+      if (onEnd) onEnd();
+    };
+    state.isSpeaking = true;
+    global.speechSynthesis.speak(utter);
+  }
+
+  function runHandsFreeStep(deck) {
+    if (!state.handsFreeActive || !deck.length) return;
+    const card = deck[state.flashcardIdx % deck.length];
+    state.flashcardFlipped = false;
+    renderFlashcards();
+
+    speakText(card.front, () => {
+      if (!state.handsFreeActive) return;
+      state.handsFreeTimer = setTimeout(() => {
+        if (!state.handsFreeActive) return;
+        state.flashcardFlipped = true;
+        const cardEl = $('active-flashcard');
+        if (cardEl) cardEl.classList.add('flipped');
+        speakText(card.back, () => {
+          if (!state.handsFreeActive) return;
+          state.handsFreeTimer = setTimeout(() => {
+            if (!state.handsFreeActive) return;
+            state.flashcardIdx = (state.flashcardIdx + 1) % deck.length;
+            runHandsFreeStep(deck);
+          }, 1100);
+        });
+      }, 900);
+    });
+  }
+
   function startFlashcardsSession(title, cards) {
     stopTimer();
+    stopSpeech();
+    stopMatchTimer();
     state.activeExam = null;
     state.activeAttempt = null;
     state.activeResultsExam = null;
+    state.matchSession = null;
+    state.cheatSheet = null;
     state.flashcards = cards;
     state.flashcardTitle = title;
     state.flashcardIdx = 0;
@@ -1479,6 +1655,7 @@
     const container = $('arena-flashcards');
 
     if (!deck.length) {
+      stopSpeech();
       container.innerHTML = `
         <div class="empty-state">
           <h3>${escapeHtml(t('fcMasteredAllTitle'))}</h3>
@@ -1509,11 +1686,14 @@
             <div class="arena-title">${escapeHtml(state.flashcardTitle || t('modeFlashTitle'))}</div>
             <div class="arena-sub">${escapeHtml(t('fcCardProgress', { i: state.flashcardIdx + 1, t: deck.length, m: masteredCount, total: state.flashcards.length, pct }))}</div>
           </div>
-          <div class="inline-actions">
+          <div class="inline-actions wrap">
             <label class="inline-actions" style="font-size:0.84rem;cursor:pointer;">
               <input type="checkbox" id="cb-fc-unmastered" ${state.flashcardUnmasteredOnly ? 'checked' : ''} />
               <span>${escapeHtml(t('fcStillLearningOnly'))}</span>
             </label>
+            <button class="btn btn-secondary btn-sm" id="btn-fc-speak">🔊 ${escapeHtml(t('speakBtn'))}</button>
+            <button class="btn ${state.handsFreeActive ? 'btn-primary' : 'btn-secondary'} btn-sm" id="btn-fc-handsfree">${escapeHtml(state.handsFreeActive ? t('handsFreeStop') : t('handsFreeStart'))}</button>
+            <button class="btn btn-secondary btn-sm" id="btn-fc-anki">${escapeHtml(t('exportAnkiBtn'))}</button>
             <button class="btn btn-secondary btn-sm" id="btn-fc-shuffle">${escapeHtml(t('fcShuffle'))}</button>
           </div>
         </div>
@@ -1549,7 +1729,28 @@
       $('active-flashcard').classList.toggle('flipped', state.flashcardFlipped);
     });
 
+    $('btn-fc-speak').addEventListener('click', () => {
+      const sideText = state.flashcardFlipped ? card.back : card.front;
+      speakText(sideText);
+    });
+
+    $('btn-fc-handsfree').addEventListener('click', () => {
+      if (state.handsFreeActive) {
+        stopSpeech();
+        renderFlashcards();
+      } else {
+        state.handsFreeActive = true;
+        runHandsFreeStep(deck);
+      }
+    });
+
+    $('btn-fc-anki').addEventListener('click', () => {
+      StudyTools.exportFlashcardsToAnkiTsv(state.flashcardTitle || 'studyforge', state.flashcards);
+      showToast(t('toastAnkiExported', { n: state.flashcards.length }), 'success');
+    });
+
     $('cb-fc-unmastered').addEventListener('change', (e) => {
+      stopSpeech();
       state.flashcardUnmasteredOnly = e.target.checked;
       state.flashcardIdx = 0;
       state.flashcardFlipped = false;
@@ -1557,6 +1758,7 @@
     });
 
     $('btn-fc-shuffle').addEventListener('click', () => {
+      stopSpeech();
       state.flashcards = state.flashcards.slice().sort(() => Math.random() - 0.5);
       state.flashcardIdx = 0;
       state.flashcardFlipped = false;
@@ -1564,18 +1766,21 @@
     });
 
     $('btn-fc-prev').addEventListener('click', () => {
+      stopSpeech();
       state.flashcardIdx = (state.flashcardIdx - 1 + deck.length) % deck.length;
       state.flashcardFlipped = false;
       renderFlashcards();
     });
 
     $('btn-fc-next').addEventListener('click', () => {
+      stopSpeech();
       state.flashcardIdx = (state.flashcardIdx + 1) % deck.length;
       state.flashcardFlipped = false;
       renderFlashcards();
     });
 
     $('btn-fc-learning').addEventListener('click', () => {
+      stopSpeech();
       card.mastered = false;
       Storage.recordStudyActivity(1);
       updateStreakSidebarPill();
@@ -1585,6 +1790,7 @@
     });
 
     $('btn-fc-mastered').addEventListener('click', () => {
+      stopSpeech();
       card.mastered = true;
       Storage.recordStudyActivity(1);
       updateStreakSidebarPill();
@@ -1592,6 +1798,304 @@
       state.flashcardFlipped = false;
       renderFlashcards();
     });
+  }
+
+  // ---------- Tap-to-Match Game Mode ----------
+  function shuffleArr(arr) {
+    const copy = arr.slice();
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = copy[i];
+      copy[i] = copy[j];
+      copy[j] = tmp;
+    }
+    return copy;
+  }
+
+  function startMatchSession(title, pairs, docKey) {
+    stopTimer();
+    stopSpeech();
+    stopMatchTimer();
+    state.activeExam = null;
+    state.activeAttempt = null;
+    state.activeResultsExam = null;
+    state.flashcards = [];
+    state.cheatSheet = null;
+
+    const roundSize = 6;
+    const totalRounds = Math.ceil(pairs.length / roundSize);
+    state.matchSession = {
+      title,
+      docKey: docKey || title,
+      allPairs: shuffleArr(pairs),
+      roundSize,
+      roundIdx: 0,
+      totalRounds,
+      elapsedMs: 0,
+      mistakes: 0,
+      selectedLeftId: null,
+      selectedRightId: null,
+      matchedIds: new Set(),
+      wrongPair: null,
+      leftOrder: [],
+      rightOrder: [],
+      roundStartMs: 0,
+      completed: false,
+      newBest: false
+    };
+    setupMatchRound(0);
+    $('arena-active-dot').classList.remove('hidden');
+    renderArenaVisibility();
+    renderMatchGame();
+  }
+
+  function setupMatchRound(roundIdx) {
+    const ms = state.matchSession;
+    if (!ms) return;
+    stopMatchTimer();
+    const start = roundIdx * ms.roundSize;
+    const slice = ms.allPairs.slice(start, start + ms.roundSize);
+    ms.roundIdx = roundIdx;
+    ms.leftOrder = shuffleArr(slice.map((p) => ({ id: p.id, text: p.left })));
+    ms.rightOrder = shuffleArr(slice.map((p) => ({ id: p.id, text: p.right })));
+    ms.matchedIds = new Set();
+    ms.selectedLeftId = null;
+    ms.selectedRightId = null;
+    ms.wrongPair = null;
+    ms.roundStartMs = Date.now();
+
+    state.matchTimer = setInterval(() => {
+      if (!state.matchSession || state.matchSession.completed) {
+        stopMatchTimer();
+        return;
+      }
+      const el = $('match-timer-pill');
+      const liveMs = ms.elapsedMs + (Date.now() - ms.roundStartMs);
+      if (el) el.textContent = `${(liveMs / 1000).toFixed(1)}s`;
+    }, 100);
+  }
+
+  function renderMatchGame() {
+    const ms = state.matchSession;
+    const container = $('arena-match');
+    if (!ms || !container) return;
+
+    const bestMs = Storage.getMatchBestMs(ms.docKey);
+    const liveSec = ((ms.elapsedMs + (ms.completed ? 0 : (Date.now() - ms.roundStartMs))) / 1000).toFixed(1);
+
+    if (ms.completed) {
+      const totalSec = (ms.elapsedMs / 1000).toFixed(1);
+      container.innerHTML = `
+        <div class="empty-state">
+          <h3>${escapeHtml(t('matchCompleteTitle'))}</h3>
+          <p>${escapeHtml(t('matchCompleteStats', { time: `${totalSec}s`, mistakes: ms.mistakes }))}</p>
+          ${ms.newBest ? `<div class="topic-chip" style="background:var(--success-soft);color:var(--success-ink);margin-bottom:14px;">🏆 ${escapeHtml(t('matchNewBest'))}</div>` : ''}
+          <div class="inline-actions" style="justify-content:center;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" id="btn-match-again">${escapeHtml(t('matchPlayAgain'))}</button>
+            <button type="button" class="btn btn-secondary" id="btn-match-create">${escapeHtml(t('createNewExam'))}</button>
+          </div>
+        </div>
+      `;
+      $('btn-match-again').addEventListener('click', () => {
+        startMatchSession(ms.title, ms.allPairs, ms.docKey);
+      });
+      $('btn-match-create').addEventListener('click', () => switchView('create'));
+      return;
+    }
+
+    container.innerHTML = `
+      <div class="arena-topbar">
+        <div>
+          <div class="arena-title">${escapeHtml(ms.title)}</div>
+          <div class="arena-sub">${escapeHtml(t('matchRound', { r: ms.roundIdx + 1, total: ms.totalRounds }))} · ${escapeHtml(t('matchMistakes', { n: ms.mistakes }))}${bestMs ? ` · ${escapeHtml(t('matchBestLabel', { t: `${(bestMs / 1000).toFixed(1)}s` }))}` : ''}</div>
+        </div>
+        <div class="timer-pill" id="match-timer-pill">${liveSec}s</div>
+      </div>
+      <p class="helper-text">${escapeHtml(t('matchHint'))}</p>
+      <div class="match-grid">
+        <div class="match-col">
+          ${ms.leftOrder.map((item) => {
+            const matched = ms.matchedIds.has(item.id);
+            const selected = ms.selectedLeftId === item.id;
+            const wrong = ms.wrongPair && ms.wrongPair.left === item.id;
+            return `<button type="button" class="match-card ${matched ? 'matched' : ''} ${selected ? 'selected' : ''} ${wrong ? 'wrong-shake' : ''}" data-match-left="${escapeHtml(item.id)}" ${matched ? 'disabled' : ''}>${escapeHtml(item.text)}</button>`;
+          }).join('')}
+        </div>
+        <div class="match-col">
+          ${ms.rightOrder.map((item) => {
+            const matched = ms.matchedIds.has(item.id);
+            const selected = ms.selectedRightId === item.id;
+            const wrong = ms.wrongPair && ms.wrongPair.right === item.id;
+            return `<button type="button" class="match-card ${matched ? 'matched' : ''} ${selected ? 'selected' : ''} ${wrong ? 'wrong-shake' : ''}" data-match-right="${escapeHtml(item.id)}" ${matched ? 'disabled' : ''}>${escapeHtml(item.text)}</button>`;
+          }).join('')}
+        </div>
+      </div>
+    `;
+
+    const checkMatchSelection = () => {
+      if (!ms.selectedLeftId || !ms.selectedRightId) {
+        renderMatchGame();
+        return;
+      }
+      if (ms.selectedLeftId === ms.selectedRightId) {
+        ms.matchedIds.add(ms.selectedLeftId);
+        ms.selectedLeftId = null;
+        ms.selectedRightId = null;
+        ms.wrongPair = null;
+
+        if (ms.matchedIds.size >= ms.leftOrder.length) {
+          ms.elapsedMs += Date.now() - ms.roundStartMs;
+          stopMatchTimer();
+          Storage.recordStudyActivity(ms.leftOrder.length);
+          updateStreakSidebarPill();
+
+          if (ms.roundIdx + 1 < ms.totalRounds) {
+            setupMatchRound(ms.roundIdx + 1);
+          } else {
+            ms.completed = true;
+            ms.newBest = Storage.saveMatchBestMs(ms.docKey, ms.elapsedMs);
+          }
+        }
+        renderMatchGame();
+      } else {
+        ms.mistakes++;
+        ms.wrongPair = { left: ms.selectedLeftId, right: ms.selectedRightId };
+        renderMatchGame();
+        setTimeout(() => {
+          if (!state.matchSession) return;
+          ms.selectedLeftId = null;
+          ms.selectedRightId = null;
+          ms.wrongPair = null;
+          renderMatchGame();
+        }, 380);
+      }
+    };
+
+    container.querySelectorAll('[data-match-left]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ms.selectedLeftId = btn.dataset.matchLeft;
+        checkMatchSelection();
+      });
+    });
+
+    container.querySelectorAll('[data-match-right]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ms.selectedRightId = btn.dataset.matchRight;
+        checkMatchSelection();
+      });
+    });
+  }
+
+  // ---------- Cheat Sheet / Study Summary Mode ----------
+  function startCheatSheetSession(title, sheet) {
+    stopTimer();
+    stopSpeech();
+    stopMatchTimer();
+    state.activeExam = null;
+    state.activeAttempt = null;
+    state.activeResultsExam = null;
+    state.flashcards = [];
+    state.matchSession = null;
+    state.cheatSheet = { title, data: sheet };
+    state.cheatSheetQuery = '';
+    $('arena-active-dot').classList.remove('hidden');
+    renderArenaVisibility();
+    renderCheatSheet();
+  }
+
+  function renderCheatSheet() {
+    const cs = state.cheatSheet;
+    const container = $('arena-cheatsheet');
+    if (!cs || !container) return;
+    const q = (state.cheatSheetQuery || '').trim().toLowerCase();
+    const d = cs.data;
+
+    const defs = (d.definitions || []).filter((item) => !q || `${item.term} ${item.definition}`.toLowerCase().includes(q));
+    const formulas = (d.formulas || []).filter((item) => !q || item.text.toLowerCase().includes(q));
+    const takeaways = (d.takeaways || []).filter((item) => !q || item.text.toLowerCase().includes(q));
+    const tables = (d.tables || []).filter((tbl) => !q || JSON.stringify(tbl).toLowerCase().includes(q));
+
+    container.innerHTML = `
+      <div class="arena-topbar no-print">
+        <div>
+          <div class="arena-title">${escapeHtml(cs.title)}</div>
+          <div class="arena-sub">${escapeHtml(t('modeCheatTitle'))} · ${defs.length} ${escapeHtml(t('csTermsTitle').toLowerCase())}</div>
+        </div>
+        <div class="inline-actions wrap">
+          <input type="search" id="cs-search-input" class="input-compact" placeholder="${escapeHtml(t('csSearchPlaceholder'))}" value="${escapeHtml(state.cheatSheetQuery)}" />
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-cs-print">${escapeHtml(t('csPrintBtn'))}</button>
+        </div>
+      </div>
+
+      ${defs.length ? `
+        <div class="card cheatsheet-section">
+          <h2>${escapeHtml(t('csTermsTitle'))}</h2>
+          <div class="cs-term-grid">
+            ${defs.map((item) => `
+              <div class="cs-term-card">
+                <div class="cs-term-name">${escapeHtml(item.term)}</div>
+                <div class="cs-term-def">${escapeHtml(item.definition)}</div>
+                <div class="subtitle" style="font-size:0.74rem;margin-top:6px;">${escapeHtml(item.docName)} · ${escapeHtml(t('pageLabel'))} ${item.pageNum}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      ${formulas.length ? `
+        <div class="card cheatsheet-section">
+          <h2>${escapeHtml(t('csFormulasTitle'))}</h2>
+          <div class="cs-formula-list">
+            ${formulas.map((item) => `
+              <div class="cs-formula-item">
+                <div>${escapeHtml(item.text)}</div>
+                <div class="subtitle" style="font-size:0.74rem;margin-top:3px;">${escapeHtml(item.docName)} · ${escapeHtml(t('pageLabel'))} ${item.pageNum}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      ${tables.length ? `
+        <div class="card cheatsheet-section">
+          <h2>${escapeHtml(t('csTablesTitle'))}</h2>
+          ${tables.map((tbl) => `
+            <div class="cs-table-wrap">
+              <table class="cs-table">
+                <thead><tr>${tbl.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>
+                <tbody>${tbl.rows.map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody>
+              </table>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+
+      ${takeaways.length ? `
+        <div class="card cheatsheet-section">
+          <h2>${escapeHtml(t('csTakeawaysTitle'))}</h2>
+          <div class="cs-formula-list">
+            ${takeaways.map((item) => `
+              <div class="cs-formula-item" style="border-left-color:var(--success);">
+                <div>${escapeHtml(item.text)}</div>
+                <div class="subtitle" style="font-size:0.74rem;margin-top:3px;">${escapeHtml(item.docName)} · ${escapeHtml(t('pageLabel'))} ${item.pageNum}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      ${!defs.length && !formulas.length && !tables.length && !takeaways.length ? `<div class="card">${escapeHtml(t('csEmpty'))}</div>` : ''}
+    `;
+
+    const searchInp = $('cs-search-input');
+    if (searchInp) {
+      searchInp.addEventListener('input', (e) => {
+        state.cheatSheetQuery = e.target.value;
+        renderCheatSheet();
+      });
+    }
+    const printBtn = $('btn-cs-print');
+    if (printBtn) printBtn.addEventListener('click', () => global.print());
   }
 
   // ---------- Share Quiz Modal & Hash Loader ----------
@@ -1606,9 +2110,152 @@
       const nativeBtn = $('btn-native-share');
       if (nativeBtn) nativeBtn.classList.toggle('hidden', typeof navigator.share !== 'function');
       openModal('modal-share-quiz');
+
+      const qrCanvas = $('share-qr-canvas');
+      const qrNote = $('share-qr-note');
+      if (qrCanvas && StudyTools) {
+        const res = await StudyTools.renderQrToCanvas(qrCanvas, encoded.url);
+        if (res.ok) {
+          qrCanvas.classList.remove('hidden');
+          if (qrNote) qrNote.textContent = t('qrScanHint');
+        } else {
+          qrCanvas.classList.add('hidden');
+          if (qrNote) qrNote.textContent = res.reason === 'TOO_LONG' ? t('qrTooLongNote') : t('qrOfflineNote');
+        }
+      }
     } catch (err) {
       showToast(err.message || 'Could not generate share link.', 'error');
     }
+  }
+
+  // ---------- Paste Notes, Exam Dates & Question Editor Modals ----------
+  function openPasteNotesModal() {
+    $('paste-title-input').value = '';
+    $('paste-subject-input').value = ($('upload-subject-input') && $('upload-subject-input').value) || '';
+    $('paste-content-input').value = '';
+    openModal('modal-paste-notes');
+  }
+
+  function openExamDatesModal() {
+    const dates = Object.assign({}, Storage.getExamDates());
+    for (const doc of state.documents) {
+      const s = (doc.subject || '').trim();
+      if (s && s !== 'General' && dates[s] === undefined) dates[s] = '';
+    }
+    const listEl = $('exam-dates-list');
+    const renderRows = () => {
+      listEl.innerHTML = Object.entries(dates).map(([subj, dateVal]) => `
+        <div class="inline-actions wrap" style="justify-content:space-between;padding:8px 10px;background:var(--surface-2);border-radius:var(--radius-sm);">
+          <strong style="font-size:0.9rem;">${escapeHtml(subj)}</strong>
+          <div class="inline-actions">
+            <input type="date" class="input-compact exam-date-picker" data-subj="${escapeHtml(subj)}" value="${escapeHtml(dateVal || '')}" style="min-width:150px;" />
+            <button type="button" class="btn btn-ghost btn-xs btn-del-exam-date" data-subj="${escapeHtml(subj)}">&times;</button>
+          </div>
+        </div>
+      `).join('') || `<div class="helper-text" style="margin:0;">${escapeHtml(t('addSubjectPlaceholder'))}</div>`;
+
+      listEl.querySelectorAll('.exam-date-picker').forEach((inp) => {
+        inp.addEventListener('change', () => { dates[inp.dataset.subj] = inp.value; });
+      });
+      listEl.querySelectorAll('.btn-del-exam-date').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          delete dates[btn.dataset.subj];
+          renderRows();
+        });
+      });
+    };
+    renderRows();
+    state.tempExamDates = dates;
+    state.rerenderExamDates = renderRows;
+    openModal('modal-exam-dates');
+  }
+
+  function openEditExamModal(exam) {
+    if (!exam || !Array.isArray(exam.questions)) return;
+    state.editExam = exam;
+    state.editDraftQuestions = exam.questions.map((q) => Object.assign({}, q, {
+      options: Array.isArray(q.options) ? q.options.slice() : undefined
+    }));
+    renderEditExamList();
+    openModal('modal-edit-exam');
+  }
+
+  function renderEditExamList() {
+    const listEl = $('edit-exam-questions-list');
+    if (!listEl) return;
+    listEl.innerHTML = state.editDraftQuestions.map((q, idx) => `
+      <div class="edit-q-card" data-qidx="${idx}">
+        <div class="edit-q-head">
+          <div class="q-badges">
+            <span class="q-badge">Q${idx + 1}</span>
+            <span class="q-badge type">${escapeHtml(formatTypeLabel(q.type))}</span>
+          </div>
+          <button type="button" class="btn btn-danger-outline btn-xs btn-del-edit-q" data-qidx="${idx}">${escapeHtml(t('deleteQuestionBtn'))}</button>
+        </div>
+        <textarea class="input edit-q-prompt" data-qidx="${idx}" rows="2">${escapeHtml(q.prompt)}</textarea>
+        ${Array.isArray(q.options) && q.options.length ? `
+          <div class="form-row">
+            ${q.options.map((opt, oIdx) => `
+              <input type="text" class="input edit-q-opt" data-qidx="${idx}" data-oidx="${oIdx}" value="${escapeHtml(opt)}" />
+            `).join('')}
+          </div>
+        ` : ''}
+        <div class="form-row">
+          <div>
+            <label style="font-size:0.78rem;color:var(--text-subtle);">${escapeHtml(t('expectedAnswer'))}</label>
+            <input type="text" class="input edit-q-ans" data-qidx="${idx}" value="${escapeHtml(q.correctAnswer)}" />
+          </div>
+          <div>
+            <label style="font-size:0.78rem;color:var(--text-subtle);">${escapeHtml(t('hintPrefix'))}</label>
+            <input type="text" class="input edit-q-hint" data-qidx="${idx}" value="${escapeHtml(q.hint || '')}" />
+          </div>
+        </div>
+      </div>
+    `).join('');
+
+    listEl.querySelectorAll('.edit-q-prompt').forEach((el) => {
+      el.addEventListener('input', () => { state.editDraftQuestions[parseInt(el.dataset.qidx, 10)].prompt = el.value; });
+    });
+    listEl.querySelectorAll('.edit-q-opt').forEach((el) => {
+      el.addEventListener('input', () => {
+        const q = state.editDraftQuestions[parseInt(el.dataset.qidx, 10)];
+        if (q && q.options) q.options[parseInt(el.dataset.oidx, 10)] = el.value;
+      });
+    });
+    listEl.querySelectorAll('.edit-q-ans').forEach((el) => {
+      el.addEventListener('input', () => { state.editDraftQuestions[parseInt(el.dataset.qidx, 10)].correctAnswer = el.value; });
+    });
+    listEl.querySelectorAll('.edit-q-hint').forEach((el) => {
+      el.addEventListener('input', () => { state.editDraftQuestions[parseInt(el.dataset.qidx, 10)].hint = el.value; });
+    });
+    listEl.querySelectorAll('.btn-del-edit-q').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (state.editDraftQuestions.length <= 1) return;
+        state.editDraftQuestions.splice(parseInt(btn.dataset.qidx, 10), 1);
+        renderEditExamList();
+      });
+    });
+  }
+
+  async function saveEditedExam(andShare) {
+    const exam = state.editExam;
+    if (!exam) return;
+    exam.questions = state.editDraftQuestions.filter((q) => q && q.prompt && q.prompt.trim());
+    if (exam.config) exam.config.count = exam.questions.length;
+    await Storage.exams.save(exam);
+    await reloadData();
+    closeAllModals();
+
+    if (state.activeExam && state.activeExam.id === exam.id) {
+      state.activeExam = exam;
+      if (state.activeIndex >= exam.questions.length) state.activeIndex = 0;
+      renderActiveQuestion();
+    } else if (state.activeResultsExam && state.activeResultsExam.id === exam.id) {
+      state.activeResultsExam = exam;
+      renderResultsView();
+    }
+    showToast(t('toastExamSaved'), 'success');
+    if (andShare) openShareModal(exam);
   }
 
   async function checkSharedQuizHash() {
@@ -1810,6 +2457,7 @@
           <div class="inline-actions">
             <span class="history-score-pill ${cls}">${att.scorePct}% (${computeGradeLetter(att.scorePct)})</span>
             <button class="btn btn-secondary btn-sm btn-view-attempt" data-att-id="${escapeHtml(att.id)}">${escapeHtml(t('reviewBtn'))}</button>
+            <button class="btn btn-ghost btn-sm btn-edit-history" data-exam-id="${escapeHtml(att.examId)}">${escapeHtml(t('editQuestionsBtn'))}</button>
             <button class="btn btn-ghost btn-sm btn-share-history" data-exam-id="${escapeHtml(att.examId)}">${escapeHtml(t('shareQuizBtn'))}</button>
             <button class="btn btn-ghost btn-sm btn-retake-exam" data-exam-id="${escapeHtml(att.examId)}">${escapeHtml(t('retakeBtn'))}</button>
           </div>
@@ -1851,6 +2499,13 @@
         switchView('arena');
         renderArenaVisibility();
         renderResultsView();
+      });
+    });
+
+    list.querySelectorAll('.btn-edit-history').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ex = state.exams.find((e) => e.id === btn.dataset.examId);
+        if (ex) openEditExamModal(ex);
       });
     });
 
@@ -2202,6 +2857,83 @@
     });
 
     $('btn-confirm-submit-exam').addEventListener('click', finalizeExamAttempt);
+
+    $('btn-open-paste-notes').addEventListener('click', openPasteNotesModal);
+    $('btn-save-pasted-notes').addEventListener('click', async () => {
+      const rawText = ($('paste-content-input').value || '').trim();
+      if (!rawText) {
+        showToast(t('toastPasteEmpty'), 'warning');
+        return;
+      }
+      const title = ($('paste-title-input').value || '').trim() || `Study Notes ${new Date().toLocaleDateString()}`;
+      const subject = ($('paste-subject-input').value || '').trim() || 'General';
+      const parsedPages = PdfParser.parsePlainTextDocument(rawText).map((p) => ({
+        pageNum: p.pageNum,
+        text: p.text,
+        headings: p.headings || [],
+        tables: PdfParser.extractTablesFromText(p.text)
+      }));
+      const fullText = parsedPages.map((p) => p.text).join('\n\n');
+      const wordCount = fullText.split(/\s+/).filter(Boolean).length;
+      const doc = {
+        id: Storage.uid('doc'),
+        name: title.endsWith('.txt') ? title : `${title}.txt`,
+        subject,
+        size: rawText.length,
+        pageCount: parsedPages.length,
+        wordCount,
+        topics: PdfParser.deriveTopics(parsedPages),
+        pages: parsedPages,
+        fullText,
+        needsOcr: false,
+        addedAt: Date.now()
+      };
+      await Storage.documents.save(doc);
+      state.selectedDocIds.add(doc.id);
+      state.createSelectedDocIds.add(doc.id);
+      await reloadData();
+      closeAllModals();
+      renderLibrary();
+      showToast(t('toastNotesAdded', { title }), 'success');
+    });
+
+    $('btn-open-exam-dates').addEventListener('click', openExamDatesModal);
+    $('btn-add-exam-date-row').addEventListener('click', () => {
+      const subj = ($('new-exam-subject-input').value || '').trim();
+      const dateVal = $('new-exam-date-input').value || '';
+      if (!subj) return;
+      state.tempExamDates = state.tempExamDates || {};
+      state.tempExamDates[subj] = dateVal;
+      $('new-exam-subject-input').value = '';
+      $('new-exam-date-input').value = '';
+      if (state.rerenderExamDates) state.rerenderExamDates();
+    });
+    $('btn-save-exam-dates').addEventListener('click', () => {
+      Storage.saveExamDates(state.tempExamDates || {});
+      closeAllModals();
+      renderExamCountdownBar();
+      showToast(t('toastDatesSaved'), 'success');
+    });
+
+    $('btn-add-custom-question').addEventListener('click', () => {
+      state.editDraftQuestions = state.editDraftQuestions || [];
+      state.editDraftQuestions.push({
+        id: 'cust_' + Storage.uid('q'),
+        type: 'mcq',
+        difficulty: 'medium',
+        language: I18n.getLanguage(),
+        prompt: 'New question',
+        options: ['Option A', 'Option B', 'Option C', 'Option D'],
+        correctAnswer: 'Option A',
+        hint: '',
+        explanation: '',
+        sourceDocName: (state.editExam && state.editExam.title) || 'Custom',
+        sourcePage: 1
+      });
+      renderEditExamList();
+    });
+    $('btn-save-edited-exam').addEventListener('click', () => saveEditedExam(false));
+    $('btn-save-share-exam').addEventListener('click', () => saveEditedExam(true));
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeAllModals();

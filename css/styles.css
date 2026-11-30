@@ -638,7 +638,7 @@ code {
 .form-group > label { display: block; font-weight: 600; font-size: 0.88rem; margin-bottom: 7px; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 
-.mode-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.mode-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .mode-card {
   text-align: left;
   padding: 12px;
@@ -1376,6 +1376,113 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   flex-wrap: wrap;
 }
 
+/* ---------- Countdowns, QR, Match Game, Cheat Sheet & Editor ---------- */
+.countdown-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.countdown-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.countdown-pill.soon { background: var(--warning-soft); color: var(--warning-ink); border-color: var(--warning); }
+.countdown-pill.urgent { background: var(--danger-soft); color: var(--danger-ink); border-color: var(--danger); }
+
+.qr-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 12px;
+}
+.qr-box {
+  background: #FFFFFF;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.match-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 16px;
+}
+.match-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.match-card {
+  width: 100%;
+  text-align: left;
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.38;
+  cursor: pointer;
+  min-height: 54px;
+  transition: transform 0.12s, border-color 0.15s, background 0.15s;
+}
+.match-card:hover:not(:disabled) { border-color: var(--accent); }
+.match-card.selected { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.match-card.matched { border-color: var(--success); background: var(--success-soft); color: var(--success-ink); opacity: 0.72; cursor: default; }
+.match-card.wrong-shake { border-color: var(--danger); background: var(--danger-soft); color: var(--danger-ink); animation: shakeX 0.3s ease; }
+@keyframes shakeX { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+
+.cheatsheet-section { margin-bottom: 18px; }
+.cheatsheet-section h2 { margin: 0 0 12px; font-size: 1.1rem; }
+.cs-term-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.cs-term-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.cs-term-name { font-weight: 700; font-size: 0.94rem; margin-bottom: 4px; color: var(--accent-ink); }
+.cs-term-def { font-size: 0.87rem; color: var(--text-muted); }
+.cs-formula-list { display: flex; flex-direction: column; gap: 8px; }
+.cs-formula-item {
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--accent);
+  background: var(--surface-2);
+  font-size: 0.9rem;
+}
+.cs-table-wrap { overflow-x: auto; margin-bottom: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.cs-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.cs-table th, .cs-table td { padding: 8px 11px; border-bottom: 1px solid var(--border); text-align: left; }
+.cs-table th { background: var(--surface-2); font-weight: 700; }
+
+.edit-q-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.edit-q-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
 /* ---------- Mobile Navigation ---------- */
 .mobile-header, .mobile-nav { display: none; }
 
@@ -1387,39 +1494,47 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
     align-items: center;
     justify-content: space-between;
     width: 100%;
-    padding: max(12px, env(safe-area-inset-top)) 16px 12px;
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 10px;
     background: var(--surface);
     border-bottom: 1px solid var(--border);
     position: sticky;
     top: 0;
-    z-index: 30;
+    z-index: 40;
   }
   .brand-inline { display: flex; align-items: center; gap: 9px; }
   .mobile-nav {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    padding-bottom: max(4px, env(safe-area-inset-bottom));
+    left: 10px;
+    right: 10px;
+    bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) - 14px));
+    padding: 5px;
+    border-radius: 18px;
     background: var(--surface);
-    border-top: 1px solid var(--border);
-    z-index: 30;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
+    z-index: 40;
   }
   .mobile-nav-btn {
     border: none;
     background: transparent;
     color: var(--text-muted);
-    padding: 12px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 7px 4px;
     min-height: 46px;
+    border-radius: 13px;
     font-weight: 600;
-    font-size: 0.84rem;
+    font-size: 0.72rem;
     cursor: pointer;
   }
   .mobile-nav-btn.active { color: var(--accent); background: var(--accent-soft); }
-  .main-content { width: 100%; padding: 18px 16px calc(88px + env(safe-area-inset-bottom)); }
-  .doc-grid, .create-layout, .arena-workspace, .breakdown-grid, .results-hero, .form-row, .mode-cards, .stats-grid, .review-answer-compare, .engine-choice, .type-checkboxes, .tf-grid, .insights-grid {
+  .main-content { width: 100%; padding: 16px 16px calc(96px + env(safe-area-inset-bottom, 0px)); }
+  .doc-grid, .create-layout, .arena-workspace, .breakdown-grid, .results-hero, .form-row, .mode-cards, .stats-grid, .review-answer-compare, .engine-choice, .type-checkboxes, .tf-grid, .insights-grid, .cs-term-grid {
     grid-template-columns: 1fr;
   }
   .share-link-row { flex-direction: column; align-items: stretch; }

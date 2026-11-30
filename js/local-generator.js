@@ -1251,6 +1251,8 @@
     generateQuestions,
     generateFlashcards,
     gradeAnswer,
-    detectLanguage
+    detectLanguage,
+    extractFactCandidates,
+    resolveLanguage
   };
 })(window);
