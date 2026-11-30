@@ -1,4 +1,4 @@
-const CACHE_NAME = 'studyforge-v8';
+const CACHE_NAME = 'studyforge-v9';
 const APP_SHELL = [
   './',
   './index.html',
@@ -6,10 +6,12 @@ const APP_SHELL = [
   './js/storage.js',
   './js/i18n.js',
   './js/pdf-parser.js',
+  './js/office-parser.js',
   './js/local-generator.js',
   './js/ai-generator.js',
   './js/share.js',
   './js/ocr.js',
+  './js/occlusion.js',
   './js/study-tools.js',
   './js/sample-data.js',
   './js/app.js',

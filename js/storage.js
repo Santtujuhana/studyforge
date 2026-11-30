@@ -4,11 +4,12 @@
   const StudyForge = (global.StudyForge = global.StudyForge || {});
 
   const DB_NAME = 'StudyForgeDB';
-  const DB_VERSION = 2;
-  const STORES = ['documents', 'exams', 'attempts', 'weakSpots'];
+  const DB_VERSION = 3;
+  const STORES = ['documents', 'exams', 'attempts', 'weakSpots', 'occlusionDecks'];
   const SETTINGS_KEY = 'studyforge_settings';
   const STUDY_LOG_KEY = 'studyforge_study_log';
   const EXAM_DATES_KEY = 'studyforge_exam_dates';
+  const REMINDER_PREFS_KEY = 'studyforge_reminder_prefs';
   const MATCH_BEST_KEY = 'studyforge_match_best';
   const FALLBACK_PREFIX = 'studyforge_store_';
 
@@ -190,24 +191,26 @@
   }
 
   // ---------- Weak Spots & Spaced Repetition ----------
-  async function recordQuestionOutcome(question, isCorrect) {
+  async function recordQuestionOutcome(question, isCorrect, meta) {
     if (!question || !question.prompt) return null;
     const keySource = `${String(question.prompt).trim()}|${question.sourceDocName || ''}`;
     const id = `ws_${hashString(keySource)}`;
     const existing = await getById('weakSpots', id);
     const now = Date.now();
+    const guessed = Boolean(meta && meta.guessed);
 
-    if (!isCorrect) {
+    if (!isCorrect || guessed) {
       const next = Object.assign({}, existing || {}, {
         id,
         question: Object.assign({}, question, { id: question.id || id }),
         sourceDocName: question.sourceDocName || 'Study Notes',
-        wrongCount: ((existing && existing.wrongCount) || 0) + 1,
+        wrongCount: ((existing && existing.wrongCount) || 0) + (isCorrect ? 0 : 1),
+        guessedCount: ((existing && existing.guessedCount) || 0) + (guessed && isCorrect ? 1 : 0),
         rightCount: (existing && existing.rightCount) || 0,
         streak: 0,
         box: 1,
         graduated: false,
-        nextReviewAt: now,
+        nextReviewAt: isCorrect && guessed ? now + BOX_INTERVALS_MS[1] : now,
         updatedAt: now
       });
       return put('weakSpots', next);
@@ -348,6 +351,25 @@
     return getExamDates();
   }
 
+  function getReminderPrefs() {
+    const defaults = { enabled: false, time: '18:00', passTarget: 80, nickname: '' };
+    try {
+      const raw = global.localStorage.getItem(REMINDER_PREFS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return Object.assign({}, defaults, parsed && typeof parsed === 'object' ? parsed : {});
+    } catch (_err) {
+      return defaults;
+    }
+  }
+
+  function saveReminderPrefs(patch) {
+    const next = Object.assign({}, getReminderPrefs(), patch || {});
+    try {
+      global.localStorage.setItem(REMINDER_PREFS_KEY, JSON.stringify(next));
+    } catch (_err) {}
+    return next;
+  }
+
   function getMatchBestMs(key) {
     try {
       const raw = global.localStorage.getItem(MATCH_BEST_KEY);
@@ -373,22 +395,25 @@
   }
 
   async function exportAll() {
-    const [documents, exams, attempts, weakSpots] = await Promise.all([
+    const [documents, exams, attempts, weakSpots, occlusionDecks] = await Promise.all([
       getAll('documents'),
       getAll('exams'),
       getAll('attempts'),
-      getAll('weakSpots')
+      getAll('weakSpots'),
+      getAll('occlusionDecks')
     ]);
     const settings = getSettings();
     return {
-      version: 2,
+      version: 3,
       exportedAt: new Date().toISOString(),
       documents,
       exams,
       attempts,
       weakSpots,
+      occlusionDecks,
       studyLog: getStudyLog(),
       examDates: getExamDates(),
+      reminderPrefs: getReminderPrefs(),
       settings: {
         theme: settings.theme,
         uiLanguage: settings.uiLanguage,
@@ -441,12 +466,22 @@
         }
       }
     }
+    if (Array.isArray(payload.occlusionDecks)) {
+      for (const deck of payload.occlusionDecks) {
+        if (deck && deck.id && deck.imageDataUrl) {
+          await put('occlusionDecks', deck);
+        }
+      }
+    }
     if (payload.studyLog && typeof payload.studyLog === 'object') {
       const merged = Object.assign({}, getStudyLog(), payload.studyLog);
       saveStudyLog(merged);
     }
     if (payload.examDates && typeof payload.examDates === 'object') {
       saveExamDates(Object.assign({}, getExamDates(), payload.examDates));
+    }
+    if (payload.reminderPrefs && typeof payload.reminderPrefs === 'object') {
+      saveReminderPrefs(payload.reminderPrefs);
     }
     if (payload.settings && typeof payload.settings === 'object') {
       saveSettings(payload.settings);
@@ -472,6 +507,8 @@
     getStudyStreakStats,
     getExamDates,
     saveExamDates,
+    getReminderPrefs,
+    saveReminderPrefs,
     getMatchBestMs,
     saveMatchBestMs,
     documents: {
@@ -498,6 +535,12 @@
       save: (ws) => put('weakSpots', ws),
       delete: (id) => remove('weakSpots', id),
       clear: () => clearStore('weakSpots')
+    },
+    occlusionDecks: {
+      getAll: () => getAll('occlusionDecks'),
+      get: (id) => getById('occlusionDecks', id),
+      save: (deck) => put('occlusionDecks', deck),
+      delete: (id) => remove('occlusionDecks', id)
     }
   };
 })(window);

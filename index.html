@@ -145,6 +145,18 @@
         </div>
       </div>
 
+      <!-- Daily Study Reminder Banner -->
+      <div class="reminder-banner hidden no-print" id="study-reminder-banner">
+        <div>
+          <div class="reminder-banner-title" id="reminder-banner-title"></div>
+          <div class="install-banner-text" id="reminder-banner-text"></div>
+        </div>
+        <div class="inline-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-reminder-start" data-i18n="startCramBtn">Start Today's Cram</button>
+          <button type="button" class="icon-btn" id="btn-dismiss-reminder" aria-label="Dismiss reminder">&times;</button>
+        </div>
+      </div>
+
       <!-- VIEW 1: LIBRARY -->
       <section class="view active" id="view-library" aria-labelledby="heading-library">
         <div class="view-header">
@@ -155,6 +167,7 @@
           <div class="header-actions">
             <button class="btn btn-secondary" id="btn-open-paste-notes" data-i18n="pasteNotesBtn">Paste Notes</button>
             <button class="btn btn-secondary" id="btn-open-exam-dates" data-i18n="examDatesBtn">Exam Dates</button>
+            <button class="btn btn-secondary" id="btn-open-occlusion" data-i18n="occlusionBtn">Diagram Occlusion</button>
             <button class="btn btn-secondary" id="btn-import-shared-quiz" data-i18n="importSharedBtn">Import Quiz</button>
             <input type="file" id="shared-quiz-file-input" accept=".json,.studyforge.json,application/json" hidden />
             <button class="btn btn-secondary" id="btn-load-samples">
@@ -167,12 +180,12 @@
           </div>
         </div>
 
-        <!-- Exam Countdowns Bar -->
-        <div class="countdown-bar hidden" id="exam-countdown-bar"></div>
+        <!-- Exam Countdowns & Readiness Cards -->
+        <div class="readiness-grid hidden" id="exam-countdown-bar"></div>
 
         <!-- Upload Dropzone -->
-        <div class="dropzone" id="upload-dropzone" tabindex="0" role="button" aria-label="Upload PDF or text study materials">
-          <input type="file" id="file-input" accept=".pdf,.txt,.md,.png,.jpg,.jpeg,.webp,.json,application/pdf,text/plain,text/markdown,image/*,application/json" multiple hidden />
+        <div class="dropzone" id="upload-dropzone" tabindex="0" role="button" aria-label="Upload PDF, Office, or text study materials">
+          <input type="file" id="file-input" accept=".pdf,.pptx,.docx,.txt,.md,.png,.jpg,.jpeg,.webp,.json,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,image/*,application/json" multiple hidden />
           <div class="dropzone-inner">
             <div class="dropzone-icon">
               <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -186,7 +199,7 @@
               <span data-i18n="dropzoneOr">or</span>
               <span class="link-accent" data-i18n="dropzoneBrowse">browse files</span>
             </div>
-            <div class="dropzone-hint" data-i18n="dropzoneHint">Supports .pdf, .txt, and .md · Upload multiple chapters at once</div>
+            <div class="dropzone-hint" data-i18n="dropzoneHint">Supports .pdf, .pptx, .docx, .txt, .md, photos (OCR), or .studyforge.json</div>
             <div class="dropzone-subject-row" onclick="event.stopPropagation()">
               <label for="upload-subject-input" data-i18n="subjectTagLabel">Subject / Course tag:</label>
               <input type="text" id="upload-subject-input" class="input-compact" placeholder="e.g. Biology, History, Calculus" data-i18n-placeholder="subjectPlaceholder" list="subject-suggestions" />
@@ -223,6 +236,9 @@
 
         <!-- Document Grid -->
         <div class="doc-grid" id="doc-grid"></div>
+
+        <!-- Saved Image Occlusion Diagrams -->
+        <div class="hidden" id="occlusion-decks-section" style="margin-top:26px;"></div>
 
         <!-- Empty State -->
         <div class="empty-state hidden" id="library-empty">
@@ -300,6 +316,10 @@
                 <button type="button" class="mode-card" data-mode="cheatsheet">
                   <div class="mode-card-title" data-i18n="modeCheatTitle">Cheat Sheet</div>
                   <div class="mode-card-desc" data-i18n="modeCheatDesc">Auto-extracted definitions, formulas, standards &amp; tables</div>
+                </button>
+                <button type="button" class="mode-card" data-mode="formula">
+                  <div class="mode-card-title" data-i18n="modeFormulaTitle">Formula Drill</div>
+                  <div class="mode-card-desc" data-i18n="modeFormulaDesc">Practice equations, calculations &amp; variable relationships</div>
                 </button>
               </div>
             </div>
@@ -624,6 +644,13 @@
             <button type="button" class="btn btn-primary btn-sm" id="btn-copy-share-url" data-i18n="copyLinkBtn">Copy Link</button>
           </div>
         </div>
+        <div class="share-challenge-box hidden" id="share-challenge-wrap">
+          <label class="inline-actions" style="cursor:pointer;font-weight:600;font-size:0.9rem;">
+            <input type="checkbox" id="share-include-challenge" checked />
+            <span id="share-challenge-label" data-i18n="includeChallengeLabel">Include "Beat My Score" challenge</span>
+          </label>
+          <input type="text" id="share-challenger-name" class="input" placeholder="Your nickname (e.g. Santtu)" data-i18n-placeholder="challengerNamePlaceholder" style="margin-top:8px;" />
+        </div>
         <div class="topic-chip hidden" id="share-quiz-warn" style="background:var(--warning-soft);color:var(--warning-ink);margin-bottom:12px;" data-i18n="shareLinkLongWarn">This quiz is quite large; if a messaging app clips the link, share the .studyforge.json file below instead.</div>
         <div class="qr-section" id="share-qr-wrap">
           <div class="qr-box">
@@ -686,6 +713,24 @@
           <input type="date" id="new-exam-date-input" class="input-compact" />
           <button type="button" class="btn btn-secondary btn-sm" id="btn-add-exam-date-row">+</button>
         </div>
+        <hr class="divider" />
+        <div class="form-row" style="margin-bottom:10px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="exam-pass-target" data-i18n="passTargetLabel">Target Pass Score (%)</label>
+            <input type="number" id="exam-pass-target" class="input" min="50" max="100" value="80" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="exam-reminder-time" data-i18n="dailyReminderTimeLabel">Daily Study Reminder</label>
+            <input type="time" id="exam-reminder-time" class="input" value="18:00" />
+          </div>
+        </div>
+        <div class="inline-actions wrap" style="justify-content:space-between;">
+          <label class="inline-actions" style="cursor:pointer;font-size:0.86rem;">
+            <input type="checkbox" id="exam-reminders-enabled" />
+            <span data-i18n="enableRemindersLabel">Enable study reminders &amp; alerts</span>
+          </label>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-export-all-ics" data-i18n="addCalendarBtn">Add to Phone Calendar (.ics)</button>
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-ghost" data-close-modal="modal-exam-dates" data-i18n="cancelBtn">Cancel</button>
@@ -715,6 +760,70 @@
     </div>
   </div>
 
+  <!-- MODAL: SOURCE CONTEXT -->
+  <div class="modal-backdrop hidden" id="modal-source-context" role="dialog" aria-modal="true" aria-labelledby="source-context-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="source-context-title" data-i18n="sourceModalTitle">Source Context</h2>
+          <div class="modal-subtitle" id="source-context-meta"></div>
+        </div>
+        <button class="icon-btn modal-close" data-close-modal="modal-source-context" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="source-context-box" id="source-context-body"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="modal-source-context" data-i18n="closeBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: FORMULA SHEET -->
+  <div class="modal-backdrop hidden" id="modal-formula-sheet" role="dialog" aria-modal="true" aria-labelledby="formula-sheet-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2 id="formula-sheet-title" data-i18n="formulaSheetTitle">Extracted Formulas &amp; Constants</h2>
+        <button class="icon-btn modal-close" data-close-modal="modal-formula-sheet" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="formula-sheet-body" class="cs-formula-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="modal-formula-sheet" data-i18n="closeBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: DIAGRAM IMAGE OCCLUSION -->
+  <div class="modal-backdrop hidden" id="modal-occlusion" role="dialog" aria-modal="true" aria-labelledby="occlusion-modal-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2 id="occlusion-modal-title" data-i18n="occTitle">Diagram Image Occlusion</h2>
+        <button class="icon-btn modal-close" data-close-modal="modal-occlusion" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row" style="margin-bottom:12px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="occlusion-title-input" data-i18n="occNameLabel">Diagram Title</label>
+            <input type="text" id="occlusion-title-input" class="input" placeholder="e.g. L-PBF Machine Schematic" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;display:flex;align-items:flex-end;gap:8px;">
+            <input type="file" id="occlusion-file-input" accept="image/*" hidden />
+            <button type="button" class="btn btn-secondary" id="btn-pick-occlusion-img" data-i18n="occPickImgBtn">Choose Diagram Image</button>
+            <button type="button" class="btn btn-secondary hidden" id="btn-occlusion-toggle-study" data-i18n="occStudyModeBtn">Test Mode</button>
+          </div>
+        </div>
+        <div id="occlusion-editor-wrap"></div>
+        <div id="occlusion-player-wrap" class="hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-occlusion" data-i18n="closeBtn">Close</button>
+        <button type="button" class="btn btn-primary" id="btn-occlusion-save" data-i18n="occSaveDeckBtn">Save Diagram Deck</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
@@ -723,10 +832,12 @@
   <script src="js/storage.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/pdf-parser.js"></script>
+  <script src="js/office-parser.js"></script>
   <script src="js/local-generator.js"></script>
   <script src="js/ai-generator.js"></script>
   <script src="js/share.js"></script>
   <script src="js/ocr.js"></script>
+  <script src="js/occlusion.js"></script>
   <script src="js/study-tools.js"></script>
   <script src="js/sample-data.js"></script>
   <script src="js/app.js"></script>

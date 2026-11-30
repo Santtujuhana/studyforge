@@ -47,8 +47,8 @@
     return new Uint8Array(buf);
   }
 
-  function compactExamPayload(exam) {
-    return {
+  function compactExamPayload(exam, challenge) {
+    const out = {
       v: 1,
       t: exam.title || 'Shared Quiz',
       m: exam.mode === 'exam' ? 'exam' : 'practice',
@@ -71,6 +71,17 @@
         return item;
       })
     };
+    const ch = challenge || exam.challenge;
+    if (ch && typeof ch.scorePct === 'number') {
+      out.c = {
+        n: String(ch.name || 'Friend').slice(0, 32),
+        s: Math.round(ch.scorePct),
+        t: Math.max(1, Math.round(ch.durationSec || 1)),
+        ok: Number(ch.correctCount) || 0,
+        tot: Number(ch.totalCount) || (exam.questions ? exam.questions.length : 0)
+      };
+    }
+    return out;
   }
 
   function inflatePayloadToExam(payload) {
@@ -107,6 +118,13 @@
       mode: payload.m === 'exam' ? 'exam' : 'practice',
       engine: 'shared',
       isShared: true,
+      challenge: payload.c ? {
+        name: String(payload.c.n || 'Friend'),
+        scorePct: Number(payload.c.s) || 0,
+        durationSec: Number(payload.c.t) || 0,
+        correctCount: Number(payload.c.ok) || 0,
+        totalCount: Number(payload.c.tot) || questions.length
+      } : null,
       sourceDocIds: [],
       sourceDocNames: docNames,
       config: {
@@ -122,8 +140,8 @@
     };
   }
 
-  async function encodeExamToHash(exam) {
-    const payload = compactExamPayload(exam);
+  async function encodeExamToHash(exam, challenge) {
+    const payload = compactExamPayload(exam, challenge);
     const json = JSON.stringify(payload);
     const rawBytes = new TextEncoder().encode(json);
     const compressed = await compressBytes(rawBytes);
@@ -163,8 +181,8 @@
     return inflatePayloadToExam(payload);
   }
 
-  function exportExamFile(exam) {
-    const payload = Object.assign({ studyforgeQuiz: true }, compactExamPayload(exam));
+  function exportExamFile(exam, challenge) {
+    const payload = Object.assign({ studyforgeQuiz: true }, compactExamPayload(exam, challenge));
     const slug = (exam.title || 'studyforge-quiz')
       .toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, '-')

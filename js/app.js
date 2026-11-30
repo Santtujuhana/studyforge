@@ -5,10 +5,12 @@
   const Storage = StudyForge.Storage;
   const I18n = StudyForge.I18n;
   const PdfParser = StudyForge.PdfParser;
+  const OfficeParser = StudyForge.OfficeParser;
   const LocalGen = StudyForge.LocalGenerator;
   const AiGen = StudyForge.AiGenerator;
   const Share = StudyForge.Share;
   const Ocr = StudyForge.Ocr;
+  const Occlusion = StudyForge.Occlusion;
   const StudyTools = StudyForge.StudyTools;
   const SampleData = StudyForge.SampleData;
 
@@ -20,10 +22,15 @@
     exams: [],
     attempts: [],
     weakSpots: [],
+    occlusionDecks: [],
     rawPdfBuffers: new Map(),
     shareExam: null,
+    shareAttempt: null,
     editExam: null,
     editDraftQuestions: [],
+    activeOccDeck: null,
+    occStudyMode: false,
+    reminderDismissed: false,
     ocrTargetDocId: null,
     settings: Storage.getSettings(),
     selectedDocIds: new Set(),
@@ -44,6 +51,7 @@
     activeIndex: 0,
     answers: {},
     checkedMap: {},
+    guessedMap: {},
     hintsShown: {},
     flagged: new Set(),
     sessionStartMs: 0,
@@ -277,69 +285,308 @@
 
   // ---------- Data Loading ----------
   async function reloadData() {
-    const [docs, exams, attempts, weakSpots] = await Promise.all([
+    const [docs, exams, attempts, weakSpots, occlusionDecks] = await Promise.all([
       Storage.documents.getAll(),
       Storage.exams.getAll(),
       Storage.attempts.getAll(),
-      Storage.weakSpots.getAll()
+      Storage.weakSpots.getAll(),
+      Storage.occlusionDecks.getAll()
     ]);
     state.documents = docs.sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0));
     state.exams = exams.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     state.attempts = attempts.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
     state.weakSpots = weakSpots;
+    state.occlusionDecks = occlusionDecks.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
 
     const docBadge = $('badge-docs');
     if (docBadge) docBadge.textContent = String(state.documents.length);
     updateStreakSidebarPill();
   }
 
-  // ---------- Library View ----------
+  // ---------- Library, Readiness, Reminders & Occlusion Decks ----------
+  function openSourceContextModal(docName, pageNum, snippet) {
+    const doc = state.documents.find((d) => d.name === docName);
+    const metaEl = $('source-context-meta');
+    const bodyEl = $('source-context-body');
+    if (metaEl) metaEl.textContent = `${docName || 'Study Notes'} · ${t('pageLabel')} ${pageNum || 1}`;
+    if (!bodyEl) return;
+
+    const page = doc && Array.isArray(doc.pages)
+      ? (doc.pages.find((p) => Number(p.pageNum) === Number(pageNum)) || doc.pages[0])
+      : null;
+
+    if (!page || !page.text) {
+      bodyEl.innerHTML = `<span class="source-highlight">${escapeHtml(snippet || '')}</span>`;
+      openModal('modal-source-context');
+      return;
+    }
+
+    const rawText = page.text;
+    const targetNeedle = String(snippet || '').replace(/\s+/g, ' ').trim();
+    const tokens = targetNeedle.split(/[^A-Za-zÀ-ÖØ-öø-ÿ0-9]+/).filter((w) => w.length >= 4);
+    const lines = rawText.split('\n');
+
+    let bestLineIdx = -1;
+    let bestHits = 0;
+    if (tokens.length) {
+      lines.forEach((line, idx) => {
+        const lower = line.toLowerCase();
+        let hits = 0;
+        for (const tok of tokens) {
+          if (lower.includes(tok.toLowerCase())) hits++;
+        }
+        if (hits > bestHits) {
+          bestHits = hits;
+          bestLineIdx = idx;
+        }
+      });
+    }
+
+    bodyEl.innerHTML = lines.map((line, idx) => (
+      idx === bestLineIdx && bestHits >= 2
+        ? `<mark class="source-highlight">${escapeHtml(line)}</mark>`
+        : escapeHtml(line)
+    )).join('\n');
+    openModal('modal-source-context');
+  }
+
+  function openFormulaSheetModal(docs, pageFilters) {
+    const bodyEl = $('formula-sheet-body');
+    if (!bodyEl) return;
+    const formulas = StudyTools.extractFormulas(docs || state.documents, pageFilters || {});
+    if (!formulas.length) {
+      bodyEl.innerHTML = `<div class="helper-text" style="margin:0;">${escapeHtml(t('noFormulasNote'))}</div>`;
+    } else {
+      bodyEl.innerHTML = formulas.map((f) => `
+        <div class="cs-formula-item">
+          <div style="font-weight:600;">${escapeHtml(f.text)}</div>
+          <div class="subtitle" style="font-size:0.74rem;margin-top:3px;">${escapeHtml(f.docName)} · ${escapeHtml(t('pageLabel'))} ${f.pageNum}</div>
+        </div>
+      `).join('');
+    }
+    openModal('modal-formula-sheet');
+  }
+
+  async function startCramSessionForSubject(subj) {
+    const subjLower = (subj || '').trim().toLowerCase();
+    const subjDocs = state.documents.filter((d) => (d.subject || '').trim().toLowerCase() === subjLower);
+    const subjDocNames = new Set(subjDocs.map((d) => d.name));
+    const dueWeak = state.weakSpots
+      .filter((w) => subjDocNames.has(w.sourceDocName) || (subjLower && (w.sourceDocName || '').toLowerCase().includes(subjLower)))
+      .slice(0, 6)
+      .map((w) => Object.assign({}, w.question));
+
+    let fresh = [];
+    if (subjDocs.length) {
+      const targetFresh = Math.max(4, 10 - dueWeak.length);
+      fresh = LocalGen.generateQuestions(subjDocs, {
+        count: targetFresh,
+        difficulty: 'mixed',
+        types: ['mcq', 'tf', 'fill'],
+        pageFilters: {},
+        language: state.settings.outputLanguage || 'auto'
+      });
+    }
+
+    const combined = [];
+    const seenPrompt = new Set();
+    for (const q of [...dueWeak, ...fresh]) {
+      const k = (q.prompt || '').toLowerCase().trim();
+      if (!k || seenPrompt.has(k)) continue;
+      seenPrompt.add(k);
+      combined.push(q);
+    }
+
+    if (!combined.length) {
+      showToast(t('toastSelectPdfFirst'), 'warning');
+      return;
+    }
+
+    const cramExam = {
+      id: Storage.uid('exm'),
+      title: `${subj} — ${t('startCramBtn')}`,
+      mode: 'practice',
+      engine: 'local',
+      sourceDocIds: subjDocs.map((d) => d.id),
+      sourceDocNames: subjDocs.map((d) => d.name),
+      config: { count: combined.length, difficulty: 'mixed', types: ['mcq', 'tf', 'fill'], timeLimitMin: 0 },
+      questions: combined.slice(0, 12),
+      createdAt: Date.now(),
+      status: 'in_progress',
+      savedState: null
+    };
+    await Storage.exams.save(cramExam);
+    await reloadData();
+    startExamSession(cramExam);
+    switchView('arena');
+  }
+
+  function renderStudyReminderBanner(readinessItems) {
+    const banner = $('study-reminder-banner');
+    if (!banner) return;
+    const prefs = Storage.getReminderPrefs();
+    const stats = Storage.getStudyStreakStats(state.settings.dailyGoal);
+    const upcoming = (readinessItems || []).find((r) => r.diffDays !== null && r.diffDays >= 0);
+
+    if (state.reminderDismissed || !upcoming || !prefs.enabled || stats.todayCount >= stats.dailyGoal) {
+      banner.classList.add('hidden');
+      return;
+    }
+
+    state.reminderTargetSubject = upcoming.subject;
+    $('reminder-banner-title').textContent = t('reminderDueTitle', { subj: upcoming.subject, n: upcoming.diffDays });
+    $('reminder-banner-text').textContent = t('reminderDueText', {
+      q: upcoming.dailyTarget,
+      m: upcoming.masteryPct,
+      t: upcoming.passTarget
+    });
+    banner.classList.remove('hidden');
+
+    // Optional browser notification once per day when user opted in and tab time reached
+    if (
+      typeof global.Notification === 'function' &&
+      global.Notification.permission === 'granted' &&
+      prefs.time
+    ) {
+      const [hh, mm] = prefs.time.split(':').map((n) => parseInt(n, 10) || 0);
+      const now = new Date();
+      const todayKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+      const pastReminderTime = now.getHours() > hh || (now.getHours() === hh && now.getMinutes() >= mm);
+      if (pastReminderTime && global.localStorage.getItem('studyforge_notified_day') !== todayKey) {
+        global.localStorage.setItem('studyforge_notified_day', todayKey);
+        try {
+          new global.Notification($('reminder-banner-title').textContent, {
+            body: $('reminder-banner-text').textContent,
+            icon: 'icons/icon-192.png'
+          });
+        } catch (_err) {}
+      }
+    }
+  }
+
   function renderExamCountdownBar() {
     const bar = $('exam-countdown-bar');
     if (!bar) return;
     const dates = Storage.getExamDates();
+    const prefs = Storage.getReminderPrefs();
     const entries = Object.entries(dates).filter(([, dateStr]) => Boolean(dateStr));
     if (!entries.length) {
       bar.classList.add('hidden');
       bar.innerHTML = '';
+      renderStudyReminderBanner([]);
       return;
     }
 
-    const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const pills = entries
-      .map(([subj, dateStr]) => {
-        const parts = dateStr.split('-').map((n) => parseInt(n, 10));
-        if (parts.length !== 3) return null;
-        const targetMs = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
-        const diffDays = Math.round((targetMs - todayStart) / 86400000);
-        return { subj, dateStr, diffDays };
-      })
-      .filter(Boolean)
+    const items = entries
+      .map(([subj, dateStr]) => StudyTools.computeSubjectReadiness(subj, state.documents, state.attempts, state.weakSpots, dateStr, prefs.passTarget))
+      .filter((r) => r.diffDays !== null)
       .sort((a, b) => a.diffDays - b.diffDays);
 
-    if (!pills.length) {
+    if (!items.length) {
       bar.classList.add('hidden');
+      renderStudyReminderBanner([]);
       return;
     }
 
     bar.classList.remove('hidden');
-    bar.innerHTML = pills.map((p) => {
-      const cls = p.diffDays <= 2 && p.diffDays >= 0 ? 'urgent' : (p.diffDays <= 7 && p.diffDays >= 0 ? 'soon' : '');
-      const daysText = p.diffDays === 0 ? t('examToday') : (p.diffDays < 0 ? t('examPassed') : t('daysLeft', { n: p.diffDays }));
-      const subjDocs = state.documents.filter((d) => (d.subject || '').toLowerCase() === p.subj.toLowerCase());
-      const words = subjDocs.reduce((s, d) => s + (d.wordCount || 0), 0);
-      const rec = p.diffDays > 0 && words > 0 ? ` · ${t('dailyRec', { n: Math.max(5, Math.min(40, Math.ceil(words / (p.diffDays * 35)))) })}` : '';
-      return `<button type="button" class="countdown-pill ${cls}" data-countdown-subj="${escapeHtml(p.subj)}">📅 ${escapeHtml(p.subj)}: ${escapeHtml(daysText)}${escapeHtml(rec)}</button>`;
+    bar.innerHTML = items.map((r) => {
+      const cls = r.diffDays <= 2 && r.diffDays >= 0 ? 'urgent' : (r.diffDays <= 7 && r.diffDays >= 0 ? 'soon' : '');
+      const daysText = r.diffDays === 0 ? t('examToday') : (r.diffDays < 0 ? t('examPassed') : t('daysLeft', { n: r.diffDays }));
+      const passReached = r.remainingPct === 0;
+      const gapMsg = passReached
+        ? t('readinessGapZero')
+        : t('readinessGapLeft', { gap: r.remainingPct, t: r.passTarget, q: r.estQuestionsLeft });
+
+      return `
+        <div class="readiness-card ${cls}">
+          <div class="readiness-head">
+            <strong style="font-size:0.95rem;">📅 ${escapeHtml(r.subject)}</strong>
+            <button type="button" class="countdown-pill ${cls}" data-countdown-subj="${escapeHtml(r.subject)}">${escapeHtml(daysText)} · ${escapeHtml(t('dailyRec', { n: r.dailyTarget }))}</button>
+          </div>
+          <div class="readiness-stats">
+            <span>${escapeHtml(t('readinessTitle'))}: <strong>${r.masteryPct}%</strong></span>
+            <span>${escapeHtml(t('readinessGoalLabel', { t: r.passTarget }))}</span>
+          </div>
+          <div class="readiness-bar">
+            <div class="readiness-bar-fill ${passReached ? 'pass' : ''}" style="width:${r.masteryPct}%"></div>
+            <div class="readiness-target-mark" style="left:${r.passTarget}%"></div>
+          </div>
+          <div style="font-size:0.78rem;color:var(--text-subtle);">${escapeHtml(gapMsg)}</div>
+          <div class="inline-actions wrap" style="margin-top:2px;">
+            <button type="button" class="btn btn-primary btn-xs btn-start-cram" data-subj="${escapeHtml(r.subject)}">${escapeHtml(t('startCramBtn'))}</button>
+            <button type="button" class="btn btn-secondary btn-xs btn-dl-ics" data-subj="${escapeHtml(r.subject)}" data-date="${escapeHtml(r.examDateStr)}" data-daily="${r.dailyTarget}">${escapeHtml(t('addCalendarBtn'))}</button>
+          </div>
+        </div>
+      `;
     }).join('');
 
     bar.querySelectorAll('[data-countdown-subj]').forEach((btn) => {
       btn.addEventListener('click', openExamDatesModal);
     });
+    bar.querySelectorAll('.btn-start-cram').forEach((btn) => {
+      btn.addEventListener('click', () => startCramSessionForSubject(btn.dataset.subj));
+    });
+    bar.querySelectorAll('.btn-dl-ics').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        StudyTools.downloadStudyRemindersIcs(btn.dataset.subj, btn.dataset.date, prefs.time, parseInt(btn.dataset.daily, 10) || 10, I18n.getLanguage());
+        showToast(t('toastIcsExported'), 'success');
+      });
+    });
+
+    renderStudyReminderBanner(items);
+  }
+
+  function renderOcclusionDecksSection() {
+    const sec = $('occlusion-decks-section');
+    if (!sec) return;
+    if (!state.occlusionDecks.length) {
+      sec.classList.add('hidden');
+      sec.innerHTML = '';
+      return;
+    }
+    sec.classList.remove('hidden');
+    sec.innerHTML = `
+      <div class="card-header" style="margin-bottom:12px;">
+        <h2>${escapeHtml(t('occSavedTitle'))}</h2>
+      </div>
+      <div class="doc-grid">
+        ${state.occlusionDecks.map((d) => `
+          <article class="doc-card">
+            <div class="doc-card-top">
+              <span class="doc-title">${escapeHtml(d.title || 'Diagram')}</span>
+              <span class="subject-badge">${escapeHtml(t('occBoxesCount', { n: (d.boxes || []).length }))}</span>
+            </div>
+            <img src="${d.imageDataUrl}" alt="${escapeHtml(d.title || 'Diagram')}" style="width:100%;max-height:130px;object-fit:cover;border-radius:var(--radius-sm);border:1px solid var(--border);" />
+            <div class="doc-card-actions">
+              <button class="btn btn-primary btn-xs btn-occ-study" data-id="${escapeHtml(d.id)}">${escapeHtml(t('occStudyBtn'))}</button>
+              <div class="inline-actions">
+                <button class="btn btn-secondary btn-xs btn-occ-edit" data-id="${escapeHtml(d.id)}">${escapeHtml(t('occEditBtn'))}</button>
+                <button class="btn btn-ghost btn-xs btn-occ-del" data-id="${escapeHtml(d.id)}">&times;</button>
+              </div>
+            </div>
+          </article>
+        `).join('')}
+      </div>
+    `;
+
+    sec.querySelectorAll('.btn-occ-study').forEach((btn) => {
+      btn.addEventListener('click', () => openOcclusionModal(btn.dataset.id, true));
+    });
+    sec.querySelectorAll('.btn-occ-edit').forEach((btn) => {
+      btn.addEventListener('click', () => openOcclusionModal(btn.dataset.id, false));
+    });
+    sec.querySelectorAll('.btn-occ-del').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await Storage.occlusionDecks.delete(btn.dataset.id);
+        await reloadData();
+        renderOcclusionDecksSection();
+      });
+    });
   }
 
   function renderLibrary() {
     renderExamCountdownBar();
+    renderOcclusionDecksSection();
     const grid = $('doc-grid');
     const empty = $('library-empty');
     const pillsWrap = $('subject-filter-pills');
@@ -520,6 +767,20 @@
           await Storage.documents.save(parsedImg);
           state.selectedDocIds.add(parsedImg.id);
           state.createSelectedDocIds.add(parsedImg.id);
+          added++;
+          continue;
+        }
+
+        if (/\.(pptx|docx)$/i.test(lowerName) && OfficeParser) {
+          const parsedOffice = await OfficeParser.parseOfficeFile(file, (pct, msg) => {
+            progressFill.style.width = `${pct}%`;
+            progressText.textContent = `[${i + 1}/${files.length}] ${file.name}: ${msg}`;
+          });
+          parsedOffice.id = Storage.uid('doc');
+          parsedOffice.subject = subjectVal;
+          await Storage.documents.save(parsedOffice);
+          state.selectedDocIds.add(parsedOffice.id);
+          state.createSelectedDocIds.add(parsedOffice.id);
           added++;
           continue;
         }
@@ -739,8 +1000,9 @@
     const isFlash = state.mode === 'flashcards';
     const isMatch = state.mode === 'match';
     const isCheat = state.mode === 'cheatsheet';
+    const isFormula = state.mode === 'formula';
     const isTimed = state.mode === 'exam';
-    const hideQuizOpts = isFlash || isMatch || isCheat;
+    const hideQuizOpts = isFlash || isMatch || isCheat || isFormula;
 
     const countGroup = $('question-count-range') && $('question-count-range').closest('.form-group');
     if (countGroup) countGroup.classList.toggle('hidden', isCheat);
@@ -753,6 +1015,7 @@
       if (isFlash) lbl.textContent = t('btnGenFlash');
       else if (isMatch) lbl.textContent = t('btnGenMatch');
       else if (isCheat) lbl.textContent = t('btnGenCheat');
+      else if (isFormula) lbl.textContent = t('btnGenFormula');
       else if (isTimed) lbl.textContent = t('btnGenExam');
       else lbl.textContent = t('btnGenPractice');
     }
@@ -806,6 +1069,35 @@
         const built = StudyTools.buildMatchPairs(selectedDocs, state.questionCount, pageFilters, chosenLanguage);
         startMatchSession(title, built.pairs, selectedDocs.map((d) => d.id).join(','));
         switchView('arena');
+        return;
+      }
+
+      if (state.mode === 'formula') {
+        const questions = StudyTools.buildFormulaDrill(selectedDocs, state.questionCount, pageFilters, chosenLanguage);
+        const formulaExam = {
+          id: Storage.uid('exm'),
+          title: `${title} — ${t('modeFormulaTitle')}`,
+          mode: 'practice',
+          engine: 'local',
+          sourceDocIds: selectedDocs.map((d) => d.id),
+          sourceDocNames: selectedDocs.map((d) => d.name),
+          config: {
+            count: questions.length,
+            difficulty: 'mixed',
+            types: ['mcq'],
+            timeLimitMin: 0,
+            language: chosenLanguage
+          },
+          questions,
+          createdAt: Date.now(),
+          status: 'in_progress',
+          savedState: null
+        };
+        await Storage.exams.save(formulaExam);
+        await reloadData();
+        startExamSession(formulaExam);
+        switchView('arena');
+        showToast(`${questions.length} questions ready!`, 'success');
         return;
       }
 
@@ -892,6 +1184,7 @@
     state.activeIndex = saved ? (saved.activeIndex || 0) : 0;
     state.answers = saved && saved.answers ? Object.assign({}, saved.answers) : {};
     state.checkedMap = saved && saved.checkedMap ? Object.assign({}, saved.checkedMap) : {};
+    state.guessedMap = saved && saved.guessedMap ? Object.assign({}, saved.guessedMap) : {};
     state.hintsShown = saved && saved.hintsShown ? Object.assign({}, saved.hintsShown) : {};
     state.flagged = new Set(saved && saved.flagged ? saved.flagged : []);
     state.sessionStartMs = Date.now();
@@ -934,6 +1227,7 @@
       activeIndex: state.activeIndex,
       answers: state.answers,
       checkedMap: state.checkedMap,
+      guessedMap: state.guessedMap,
       hintsShown: state.hintsShown,
       flagged: Array.from(state.flagged),
       remainingSec: state.remainingSec
@@ -992,11 +1286,17 @@
         </div>
         <div class="inline-actions wrap">
           ${timerHtml}
+          <button class="btn btn-ghost btn-sm" id="btn-arena-formulas">📐 ${escapeHtml(t('formulaSheetBtn'))}</button>
           <button class="btn btn-ghost btn-sm" id="btn-arena-edit">${escapeHtml(t('editQuestionsBtn'))}</button>
           <button class="btn btn-secondary btn-sm" id="btn-arena-share">${escapeHtml(t('shareQuizBtn'))}</button>
           <button class="btn btn-primary btn-sm" id="btn-arena-finish">${escapeHtml(isPractice ? t('finishViewSummary') : t('submitExamBtn'))}</button>
         </div>
       </div>
+      ${exam.challenge ? `
+        <div class="challenge-banner">
+          <span>🏆 ${escapeHtml(t('challengeBanner', { name: exam.challenge.name, score: exam.challenge.scorePct, time: formatDuration(exam.challenge.durationSec) }))}</span>
+        </div>
+      ` : ''}
     `;
 
     let inputHtml = '';
@@ -1057,7 +1357,20 @@
       <div class="feedback-box ${checkResult.status}">
         <div class="feedback-title">${escapeHtml(checkResult.status === 'correct' ? t('feedbackCorrect') : checkResult.status === 'partial' ? t('feedbackPartial') : t('feedbackWrong'))} — ${escapeHtml(checkResult.feedback)}</div>
         <div class="feedback-explanation">${escapeHtml(q.explanation || q.correctAnswer)}</div>
-        <div class="source-citation">${escapeHtml(t('sourceLabel'))}: ${escapeHtml(q.sourceDocName)} · ${escapeHtml(t('pageLabel'))} ${q.sourcePage || 1}</div>
+        <div class="source-citation">
+          <button type="button" class="source-link-btn btn-show-source" data-doc="${escapeHtml(q.sourceDocName)}" data-page="${q.sourcePage || 1}" data-snippet="${escapeHtml(q.explanation || q.correctAnswer)}">
+            📖 ${escapeHtml(t('showSourceBtn'))}: ${escapeHtml(q.sourceDocName)} · ${escapeHtml(t('pageLabel'))} ${q.sourcePage || 1}
+          </button>
+        </div>
+      </div>
+    ` : '';
+
+    const isGuessed = Boolean(state.guessedMap[q.id]);
+    const confHtml = !checkResult ? `
+      <div class="confidence-row">
+        <span>${escapeHtml(t('confLabel'))}</span>
+        <button type="button" class="conf-btn ${!isGuessed ? 'active' : ''}" data-conf="sure">${escapeHtml(t('confSure'))}</button>
+        <button type="button" class="conf-btn ${isGuessed ? 'active guessed' : ''}" data-conf="guessed">${escapeHtml(t('confGuessed'))}</button>
       </div>
     ` : '';
 
@@ -1099,6 +1412,7 @@
 
           <h2 class="question-prompt">${escapeHtml(q.prompt).replace(/\n/g, '<br>')}</h2>
           ${inputHtml}
+          ${confHtml}
           ${hintHtml}
           ${feedbackHtml}
 
@@ -1196,12 +1510,35 @@
       else finalizeExamAttempt();
     };
     $('btn-arena-finish').addEventListener('click', finishFn);
+    const formulasArenaBtn = $('btn-arena-formulas');
+    if (formulasArenaBtn) {
+      formulasArenaBtn.addEventListener('click', () => {
+        const docs = (exam.sourceDocIds && exam.sourceDocIds.length)
+          ? state.documents.filter((d) => exam.sourceDocIds.includes(d.id))
+          : state.documents;
+        openFormulaSheetModal(docs, {});
+      });
+    }
     const editArenaBtn = $('btn-arena-edit');
     if (editArenaBtn) editArenaBtn.addEventListener('click', () => openEditExamModal(exam));
     const shareArenaBtn = $('btn-arena-share');
     if (shareArenaBtn) shareArenaBtn.addEventListener('click', () => openShareModal(exam));
     const lastBtn = $('btn-finish-last');
     if (lastBtn) lastBtn.addEventListener('click', finishFn);
+
+    container.querySelectorAll('[data-conf]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.guessedMap[q.id] = btn.dataset.conf === 'guessed';
+        persistExamProgress();
+        renderActiveQuestion();
+      });
+    });
+
+    container.querySelectorAll('.btn-show-source').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openSourceContextModal(btn.dataset.doc, btn.dataset.page, btn.dataset.snippet);
+      });
+    });
 
     container.querySelectorAll('[data-jump-idx]').forEach((pill) => {
       pill.addEventListener('click', () => {
@@ -1260,7 +1597,8 @@
         score: res.score,
         status: res.status,
         feedback: res.feedback,
-        flagged: state.flagged.has(q.id)
+        flagged: state.flagged.has(q.id),
+        guessed: Boolean(state.guessedMap[q.id])
       };
 
       earnedPoints += res.score;
@@ -1306,7 +1644,7 @@
     for (const q of questions) {
       const graded = gradedAnswers[q.id];
       if (graded) {
-        await Storage.recordQuestionOutcome(q, graded.isCorrect);
+        await Storage.recordQuestionOutcome(q, graded.isCorrect, { guessed: graded.guessed });
       }
     }
     Storage.recordStudyActivity(questions.length);
@@ -1365,8 +1703,21 @@
     container.classList.toggle('print-hide-answers', state.printHideAnswers);
 
     const summaryMsg = pct >= 80 ? t('resultsGreat') : pct >= 60 ? t('resultsSolid') : t('resultsPractice');
+    const ch = exam.challenge;
+    const chWon = ch && (pct > ch.scorePct || (pct === ch.scorePct && attempt.durationSec <= ch.durationSec));
+    const challengeHtml = ch ? `
+      <div class="challenge-compare ${chWon ? 'won' : ''}">
+        <div>
+          <strong>${chWon ? '🏆' : '⚔️'} ${escapeHtml(chWon
+            ? t('challengeWon', { name: ch.name, yours: pct, theirs: ch.scorePct })
+            : t('challengeLost', { name: ch.name, theirs: ch.scorePct, time: formatDuration(ch.durationSec) }))}</strong>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-rematch-challenge">${escapeHtml(t('challengeRematchBtn'))}</button>
+      </div>
+    ` : '';
 
     container.innerHTML = `
+      ${challengeHtml}
       <div class="card results-hero">
         <div class="score-ring-wrap">
           <svg width="132" height="132" viewBox="0 0 132 132">
@@ -1441,8 +1792,11 @@
                   <span class="q-badge">Q${idx + 1}</span>
                   <span class="q-badge type">${escapeHtml(formatTypeLabel(q.type))}</span>
                   <span class="q-badge q-result-badge">${escapeHtml(statusText)}</span>
+                  ${a.guessed && a.isCorrect ? `<span class="q-badge" style="background:var(--warning-soft);color:var(--warning-ink);">${escapeHtml(t('luckyGuessTag'))}</span>` : ''}
                 </div>
-                <span class="source-citation">${escapeHtml(q.sourceDocName)} · ${escapeHtml(t('pageLabel'))} ${q.sourcePage || 1}</span>
+                <button type="button" class="source-link-btn btn-show-source" data-doc="${escapeHtml(q.sourceDocName)}" data-page="${q.sourcePage || 1}" data-snippet="${escapeHtml(q.explanation || q.correctAnswer)}">
+                  📖 ${escapeHtml(q.sourceDocName)} · ${escapeHtml(t('pageLabel'))} ${q.sourcePage || 1}
+                </button>
               </div>
               <div style="font-weight:600;margin-bottom:8px;">${escapeHtml(q.prompt).replace(/\n/g, '<br>')}</div>
               <div class="review-answer-compare">
@@ -1497,8 +1851,17 @@
     const editResBtn = $('btn-edit-results');
     if (editResBtn) editResBtn.addEventListener('click', () => openEditExamModal(exam));
 
+    const rematchBtn = $('btn-rematch-challenge');
+    if (rematchBtn) rematchBtn.addEventListener('click', () => openShareModal(exam, attempt));
+
     const shareResBtn = $('btn-share-results');
-    if (shareResBtn) shareResBtn.addEventListener('click', () => openShareModal(exam));
+    if (shareResBtn) shareResBtn.addEventListener('click', () => openShareModal(exam, attempt));
+
+    container.querySelectorAll('.btn-show-source').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openSourceContextModal(btn.dataset.doc, btn.dataset.page, btn.dataset.snippet);
+      });
+    });
 
     $('btn-results-new-exam').addEventListener('click', () => switchView('create'));
 
@@ -1703,7 +2066,11 @@
             <div class="flashcard-face">
               <span class="flashcard-side-label">${escapeHtml(t('fcFrontHint'))}</span>
               <div class="flashcard-main-text">${escapeHtml(card.front).replace(/\n/g, '<br>')}</div>
-              <div class="flashcard-citation">${escapeHtml(card.sourceDocName)} · ${escapeHtml(t('pageLabel'))} ${card.sourcePage || 1}</div>
+              <div class="flashcard-citation">
+                <button type="button" class="source-link-btn btn-fc-show-source" data-doc="${escapeHtml(card.sourceDocName)}" data-page="${card.sourcePage || 1}" data-snippet="${escapeHtml(card.back)}">
+                  📖 ${escapeHtml(card.sourceDocName)} · ${escapeHtml(t('pageLabel'))} ${card.sourcePage || 1}
+                </button>
+              </div>
             </div>
             <div class="flashcard-face flashcard-back">
               <span class="flashcard-side-label">${escapeHtml(t('fcAnswerLabel'))}</span>
@@ -1724,10 +2091,19 @@
       </div>
     `;
 
-    $('active-flashcard').addEventListener('click', () => {
+    $('active-flashcard').addEventListener('click', (e) => {
+      if (e.target.closest('.btn-fc-show-source')) return;
       state.flashcardFlipped = !state.flashcardFlipped;
       $('active-flashcard').classList.toggle('flipped', state.flashcardFlipped);
     });
+
+    const fcSrcBtn = container.querySelector('.btn-fc-show-source');
+    if (fcSrcBtn) {
+      fcSrcBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openSourceContextModal(fcSrcBtn.dataset.doc, fcSrcBtn.dataset.page, fcSrcBtn.dataset.snippet);
+      });
+    }
 
     $('btn-fc-speak').addEventListener('click', () => {
       const sideText = state.flashcardFlipped ? card.back : card.front;
@@ -2099,30 +2475,72 @@
   }
 
   // ---------- Share Quiz Modal & Hash Loader ----------
-  async function openShareModal(exam) {
+  async function refreshShareLinkAndQr() {
+    const exam = state.shareExam;
+    if (!exam) return;
+    const chWrap = $('share-challenge-wrap');
+    const includeCb = $('share-include-challenge');
+    const nameInp = $('share-challenger-name');
+
+    let challenge = null;
+    if (state.shareAttempt && includeCb && includeCb.checked) {
+      const nick = (nameInp && nameInp.value.trim()) || Storage.getReminderPrefs().nickname || 'Friend';
+      Storage.saveReminderPrefs({ nickname: nick });
+      challenge = {
+        name: nick,
+        scorePct: state.shareAttempt.scorePct,
+        durationSec: state.shareAttempt.durationSec,
+        correctCount: state.shareAttempt.correctCount,
+        totalCount: state.shareAttempt.totalCount
+      };
+    }
+    state.shareActiveChallenge = challenge;
+
+    const encoded = await Share.encodeExamToHash(exam, challenge);
+    $('share-quiz-url').value = encoded.url;
+    $('share-quiz-warn').classList.toggle('hidden', !encoded.tooLong);
+
+    const qrCanvas = $('share-qr-canvas');
+    const qrNote = $('share-qr-note');
+    if (qrCanvas && StudyTools) {
+      const res = await StudyTools.renderQrToCanvas(qrCanvas, encoded.url);
+      if (res.ok) {
+        qrCanvas.classList.remove('hidden');
+        if (qrNote) qrNote.textContent = t('qrScanHint');
+      } else {
+        qrCanvas.classList.add('hidden');
+        if (qrNote) qrNote.textContent = res.reason === 'TOO_LONG' ? t('qrTooLongNote') : t('qrOfflineNote');
+      }
+    }
+  }
+
+  async function openShareModal(exam, attempt) {
     if (!exam || !exam.questions || !exam.questions.length) return;
     state.shareExam = exam;
+    state.shareAttempt = attempt || null;
+    state.shareActiveChallenge = null;
     $('share-quiz-title').textContent = exam.title || t('sharedBadge');
+
+    const chWrap = $('share-challenge-wrap');
+    const includeCb = $('share-include-challenge');
+    const nameInp = $('share-challenger-name');
+    if (chWrap) {
+      chWrap.classList.toggle('hidden', !attempt);
+      if (attempt) {
+        if (includeCb) includeCb.checked = true;
+        if (nameInp) nameInp.value = Storage.getReminderPrefs().nickname || '';
+        const chLbl = $('share-challenge-label');
+        if (chLbl) {
+          chLbl.textContent = `${t('includeChallengeLabel')} (${attempt.scorePct}% · ${formatDuration(attempt.durationSec)})`;
+        }
+      }
+    }
+
     try {
-      const encoded = await Share.encodeExamToHash(exam);
-      $('share-quiz-url').value = encoded.url;
-      $('share-quiz-warn').classList.toggle('hidden', !encoded.tooLong);
       const nativeBtn = $('btn-native-share');
       if (nativeBtn) nativeBtn.classList.toggle('hidden', typeof navigator.share !== 'function');
       openModal('modal-share-quiz');
-
-      const qrCanvas = $('share-qr-canvas');
-      const qrNote = $('share-qr-note');
-      if (qrCanvas && StudyTools) {
-        const res = await StudyTools.renderQrToCanvas(qrCanvas, encoded.url);
-        if (res.ok) {
-          qrCanvas.classList.remove('hidden');
-          if (qrNote) qrNote.textContent = t('qrScanHint');
-        } else {
-          qrCanvas.classList.add('hidden');
-          if (qrNote) qrNote.textContent = res.reason === 'TOO_LONG' ? t('qrTooLongNote') : t('qrOfflineNote');
-        }
-      }
+      await refreshShareLinkAndQr();
     } catch (err) {
       showToast(err.message || 'Could not generate share link.', 'error');
     }
@@ -2142,6 +2560,11 @@
       const s = (doc.subject || '').trim();
       if (s && s !== 'General' && dates[s] === undefined) dates[s] = '';
     }
+    const prefs = Storage.getReminderPrefs();
+    if ($('exam-pass-target')) $('exam-pass-target').value = String(prefs.passTarget || 80);
+    if ($('exam-reminder-time')) $('exam-reminder-time').value = prefs.time || '18:00';
+    if ($('exam-reminders-enabled')) $('exam-reminders-enabled').checked = Boolean(prefs.enabled);
+
     const listEl = $('exam-dates-list');
     const renderRows = () => {
       listEl.innerHTML = Object.entries(dates).map(([subj, dateVal]) => `
@@ -2168,6 +2591,48 @@
     state.tempExamDates = dates;
     state.rerenderExamDates = renderRows;
     openModal('modal-exam-dates');
+  }
+
+  function renderOcclusionModalStage() {
+    const deck = state.activeOccDeck;
+    const edWrap = $('occlusion-editor-wrap');
+    const plWrap = $('occlusion-player-wrap');
+    const toggleBtn = $('btn-occlusion-toggle-study');
+    if (!deck || !edWrap || !plWrap) return;
+
+    const hasImageAndBoxes = Boolean(deck.imageDataUrl && deck.boxes && deck.boxes.length);
+    if (toggleBtn) {
+      toggleBtn.classList.toggle('hidden', !hasImageAndBoxes);
+      toggleBtn.textContent = state.occStudyMode ? t('occEditModeBtn') : t('occStudyModeBtn');
+    }
+
+    if (state.occStudyMode && hasImageAndBoxes) {
+      edWrap.classList.add('hidden');
+      plWrap.classList.remove('hidden');
+      Occlusion.mountPlayer(plWrap, deck, t, (count) => {
+        Storage.recordStudyActivity(count);
+        updateStreakSidebarPill();
+        showToast(t('fcMasteredAllTitle'), 'success');
+      });
+    } else {
+      plWrap.classList.add('hidden');
+      edWrap.classList.remove('hidden');
+      Occlusion.mountEditor(edWrap, deck, () => {
+        const ready = Boolean(deck.imageDataUrl && deck.boxes && deck.boxes.length);
+        if (toggleBtn) toggleBtn.classList.toggle('hidden', !ready);
+      });
+    }
+  }
+
+  function openOcclusionModal(deckId, startStudy) {
+    const existing = deckId ? state.occlusionDecks.find((d) => d.id === deckId) : null;
+    state.activeOccDeck = existing
+      ? Object.assign({}, existing, { boxes: (existing.boxes || []).map((b) => Object.assign({}, b)) })
+      : { id: Storage.uid('occ'), title: '', imageDataUrl: '', boxes: [], createdAt: Date.now() };
+    state.occStudyMode = Boolean(startStudy && existing && existing.boxes && existing.boxes.length);
+    if ($('occlusion-title-input')) $('occlusion-title-input').value = state.activeOccDeck.title || '';
+    openModal('modal-occlusion');
+    renderOcclusionModalStage();
   }
 
   function openEditExamModal(exam) {
@@ -2674,8 +3139,15 @@
     });
 
     $('btn-download-quiz-file').addEventListener('click', () => {
-      if (state.shareExam) Share.exportExamFile(state.shareExam);
+      if (state.shareExam) Share.exportExamFile(state.shareExam, state.shareActiveChallenge);
     });
+
+    if ($('share-include-challenge')) {
+      $('share-include-challenge').addEventListener('change', () => refreshShareLinkAndQr());
+    }
+    if ($('share-challenger-name')) {
+      $('share-challenger-name').addEventListener('input', () => refreshShareLinkAndQr());
+    }
 
     global.addEventListener('hashchange', checkSharedQuizHash);
 
@@ -2908,12 +3380,99 @@
       $('new-exam-date-input').value = '';
       if (state.rerenderExamDates) state.rerenderExamDates();
     });
-    $('btn-save-exam-dates').addEventListener('click', () => {
+    $('btn-save-exam-dates').addEventListener('click', async () => {
       Storage.saveExamDates(state.tempExamDates || {});
+      const passTarget = parseInt(($('exam-pass-target') && $('exam-pass-target').value) || '80', 10) || 80;
+      const time = ($('exam-reminder-time') && $('exam-reminder-time').value) || '18:00';
+      const enabled = Boolean($('exam-reminders-enabled') && $('exam-reminders-enabled').checked);
+      Storage.saveReminderPrefs({
+        passTarget: Math.max(50, Math.min(100, passTarget)),
+        time,
+        enabled
+      });
+      if (enabled && typeof global.Notification === 'function' && global.Notification.permission === 'default') {
+        try {
+          await global.Notification.requestPermission();
+        } catch (_err) {}
+      }
+      state.reminderDismissed = false;
       closeAllModals();
       renderExamCountdownBar();
       showToast(t('toastDatesSaved'), 'success');
     });
+
+    if ($('btn-export-all-ics')) {
+      $('btn-export-all-ics').addEventListener('click', () => {
+        const dates = state.tempExamDates || Storage.getExamDates();
+        const valid = Object.entries(dates).filter(([, d]) => Boolean(d));
+        if (!valid.length) {
+          showToast(t('addSubjectPlaceholder'), 'warning');
+          return;
+        }
+        const time = ($('exam-reminder-time') && $('exam-reminder-time').value) || '18:00';
+        const passTarget = parseInt(($('exam-pass-target') && $('exam-pass-target').value) || '80', 10) || 80;
+        const [subj, dateStr] = valid.sort((a, b) => a[1].localeCompare(b[1]))[0];
+        const info = StudyTools.computeSubjectReadiness(subj, state.documents, state.attempts, state.weakSpots, dateStr, passTarget);
+        StudyTools.downloadStudyRemindersIcs(subj, dateStr, time, info.dailyTarget, I18n.getLanguage());
+        showToast(t('toastIcsExported'), 'success');
+      });
+    }
+
+    if ($('btn-reminder-start')) {
+      $('btn-reminder-start').addEventListener('click', () => {
+        if (state.reminderTargetSubject) startCramSessionForSubject(state.reminderTargetSubject);
+      });
+    }
+    if ($('btn-dismiss-reminder')) {
+      $('btn-dismiss-reminder').addEventListener('click', () => {
+        state.reminderDismissed = true;
+        $('study-reminder-banner').classList.add('hidden');
+      });
+    }
+
+    if ($('btn-open-occlusion')) {
+      $('btn-open-occlusion').addEventListener('click', () => openOcclusionModal(null, false));
+    }
+    if ($('btn-pick-occlusion-img') && $('occlusion-file-input')) {
+      $('btn-pick-occlusion-img').addEventListener('click', () => $('occlusion-file-input').click());
+      $('occlusion-file-input').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (!file || !state.activeOccDeck) return;
+        try {
+          state.activeOccDeck.imageDataUrl = await Occlusion.compressImageFileToDataUrl(file);
+          if (!$('occlusion-title-input').value.trim()) {
+            $('occlusion-title-input').value = file.name.replace(/\.[^.]+$/, '');
+          }
+          state.occStudyMode = false;
+          renderOcclusionModalStage();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    }
+    if ($('btn-occlusion-toggle-study')) {
+      $('btn-occlusion-toggle-study').addEventListener('click', () => {
+        state.occStudyMode = !state.occStudyMode;
+        renderOcclusionModalStage();
+      });
+    }
+    if ($('btn-occlusion-save')) {
+      $('btn-occlusion-save').addEventListener('click', async () => {
+        const deck = state.activeOccDeck;
+        if (!deck || !deck.imageDataUrl || !deck.boxes || !deck.boxes.length) {
+          showToast(t('toastOccNeedImg'), 'warning');
+          return;
+        }
+        deck.title = ($('occlusion-title-input').value || '').trim() || 'Study Diagram';
+        deck.updatedAt = Date.now();
+        await Storage.occlusionDecks.save(deck);
+        await reloadData();
+        closeAllModals();
+        renderOcclusionDecksSection();
+        showToast(t('toastOccSaved'), 'success');
+      });
+    }
 
     $('btn-add-custom-question').addEventListener('click', () => {
       state.editDraftQuestions = state.editDraftQuestions || [];
