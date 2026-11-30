@@ -314,6 +314,13 @@
             </div>
 
             <div class="form-group">
+              <label for="topic-prompt-input" data-i18n="topicPromptLabel">Topic or Custom Request (optional — works with or without PDFs)</label>
+              <input type="text" id="topic-prompt-input" class="input" placeholder="e.g. Flashcards about Finnish words, or focus on 'laser power' in your PDF..." data-i18n-placeholder="topicPromptPlaceholder" />
+              <div class="quick-pills" id="topic-starter-chips" style="margin-top:8px;"></div>
+              <div class="helper-text" style="margin:6px 0 0;font-size:0.78rem;" data-i18n="topicPromptHint">With PDFs: focuses questions on that topic. Without PDFs: uses built-in starter packs or your AI key for any topic.</div>
+            </div>
+
+            <div class="form-group">
               <label for="exam-title-input" data-i18n="examTitleLabel">Test / Exam Title</label>
               <input type="text" id="exam-title-input" class="input" placeholder="e.g. Biology Midterm Practice" data-i18n-placeholder="examTitlePlaceholder" />
             </div>
@@ -919,6 +926,7 @@
   <script src="js/occlusion.js"></script>
   <script src="js/study-tools.js"></script>
   <script src="js/polish-tools.js"></script>
+  <script src="js/topic-packs.js"></script>
   <script src="js/sample-data.js"></script>
   <script src="js/app.js"></script>
   <!-- Privacy-friendly analytics (GoatCounter — no cookies, anonymous counts only) -->

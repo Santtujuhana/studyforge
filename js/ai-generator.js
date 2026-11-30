@@ -121,16 +121,23 @@
     const count = Math.max(1, Math.min(35, opts.count || 10));
     const types = (opts.types && opts.types.length) ? opts.types : ['mcq', 'tf', 'fill'];
     const difficulty = opts.difficulty || 'medium';
+    const topicPrompt = (opts.topicPrompt || '').trim();
+    const hasDocs = Array.isArray(docs) && docs.length > 0;
     const langRule = settings.outputLanguage && settings.outputLanguage !== 'auto'
       ? `Write all questions, options, hints, and explanations in ${settings.outputLanguage}.`
-      : 'Write all questions, options, hints, and explanations in the same language as the study material.';
+      : 'Write all questions, options, hints, and explanations in the same language as the study material or request.';
 
-    const context = buildContextExcerpt(docs, opts.pageFilters, 26000);
+    const context = hasDocs ? buildContextExcerpt(docs, opts.pageFilters, 26000) : '';
+    const topicClause = topicPrompt
+      ? (hasDocs
+        ? `\nFocus specifically on this requested topic/instructions: "${topicPrompt}".`
+        : `\nRequested topic / instructions: "${topicPrompt}". Create accurate, well-structured study questions teaching this topic directly.`)
+      : '';
 
-    const prompt = `Create ${count} high-quality exam study questions strictly from the study material below.
+    const prompt = `Create ${count} high-quality exam study questions ${hasDocs ? 'strictly from the study material below' : 'about the requested topic below'}.
 Allowed question types: ${types.join(', ')}.
 Difficulty: ${difficulty}.
-${langRule}
+${langRule}${topicClause}
 
 Return ONLY a JSON array of objects using this exact schema:
 [
@@ -143,8 +150,8 @@ Return ONLY a JSON array of objects using this exact schema:
     "acceptedAnswers": ["optional synonyms for fill"],
     "keyConcepts": ["3-5 core keywords for short answer grading"],
     "hint": "Helpful clue without giving away the answer",
-    "explanation": "Why this answer is correct based on the text",
-    "sourceDocName": "Exact Document name from [Document: ...]",
+    "explanation": "Why this answer is correct",
+    "sourceDocName": "${hasDocs ? 'Exact Document name from [Document: ...]' : (topicPrompt.slice(0, 40) || 'Custom Topic')}",
     "sourcePage": 1
   }
 ]
@@ -152,15 +159,13 @@ Return ONLY a JSON array of objects using this exact schema:
 Rules:
 - For "mcq", include exactly 4 distinct plausible options and set "correctAnswer" equal to one of them.
 - For "tf", set "options" to ["True", "False"] and "correctAnswer" to "True" or "False".
-- For "fill", include "________" in the prompt where the key term goes.
-- Cite accurate "sourceDocName" and integer "sourcePage" from the [Document: Name | Page X] markers.
-
-Study Material:
-${context}`;
+- For "fill", include "________" in the prompt where the key term goes.${hasDocs ? '\n- Cite accurate "sourceDocName" and integer "sourcePage" from the [Document: Name | Page X] markers.' : ''}
+${hasDocs ? `\nStudy Material:\n${context}` : ''}`;
 
     const raw = await callLlm(prompt, settings);
     const parsed = extractJsonFromResponse(raw);
     const items = Array.isArray(parsed) ? parsed : (parsed.questions || []);
+    const fallbackDoc = hasDocs ? docs[0].name : (topicPrompt.slice(0, 48) || 'Custom Topic');
 
     const normalized = items
       .filter((q) => q && q.prompt && q.correctAnswer)
@@ -177,7 +182,7 @@ ${context}`;
           keyConcepts: Array.isArray(q.keyConcepts) ? q.keyConcepts.map(String) : undefined,
           hint: q.hint ? String(q.hint) : '',
           explanation: q.explanation ? String(q.explanation) : '',
-          sourceDocName: q.sourceDocName ? String(q.sourceDocName) : docs[0].name,
+          sourceDocName: q.sourceDocName ? String(q.sourceDocName) : fallbackDoc,
           sourcePage: Number(q.sourcePage) || 1
         };
       });
@@ -191,31 +196,37 @@ ${context}`;
   async function generateFlashcards(docs, options, settings) {
     const opts = options || {};
     const count = Math.max(3, Math.min(35, opts.count || 12));
-    const context = buildContextExcerpt(docs, opts.pageFilters, 24000);
+    const topicPrompt = (opts.topicPrompt || '').trim();
+    const hasDocs = Array.isArray(docs) && docs.length > 0;
+    const context = hasDocs ? buildContextExcerpt(docs, opts.pageFilters, 24000) : '';
     const langRule = settings.outputLanguage && settings.outputLanguage !== 'auto'
       ? `Write cards in ${settings.outputLanguage}.`
-      : 'Use the same language as the study material.';
+      : 'Use the same language as the study material or request.';
+    const topicClause = topicPrompt
+      ? (hasDocs
+        ? `\nFocus specifically on this requested topic/instructions: "${topicPrompt}".`
+        : `\nRequested topic / instructions: "${topicPrompt}". Generate useful, accurate flashcards teaching this topic directly.`)
+      : '';
 
-    const prompt = `Create ${count} active-recall study flashcards from the material below.
-${langRule}
+    const prompt = `Create ${count} active-recall study flashcards ${hasDocs ? 'from the material below' : 'for the requested topic'}.
+${langRule}${topicClause}
 Return ONLY a JSON array:
 [
-  { "front": "Question or key term", "back": "Concise, accurate answer or definition", "sourceDocName": "Document name", "sourcePage": 1 }
+  { "front": "Question, word, or key term", "back": "Concise, accurate translation, answer, or definition", "sourceDocName": "${hasDocs ? 'Document name' : (topicPrompt.slice(0, 40) || 'Custom Topic')}", "sourcePage": 1 }
 ]
-
-Study Material:
-${context}`;
+${hasDocs ? `\nStudy Material:\n${context}` : ''}`;
 
     const raw = await callLlm(prompt, settings);
     const parsed = extractJsonFromResponse(raw);
     const arr = Array.isArray(parsed) ? parsed : (parsed.flashcards || []);
+    const fallbackDoc = hasDocs ? docs[0].name : (topicPrompt.slice(0, 48) || 'Custom Topic');
     const cards = arr
       .filter((c) => c && c.front && c.back)
       .map((c, idx) => ({
         id: `aifc_${idx + 1}`,
         front: String(c.front).trim(),
         back: String(c.back).trim(),
-        sourceDocName: c.sourceDocName ? String(c.sourceDocName) : docs[0].name,
+        sourceDocName: c.sourceDocName ? String(c.sourceDocName) : fallbackDoc,
         sourcePage: Number(c.sourcePage) || 1,
         mastered: false
       }));

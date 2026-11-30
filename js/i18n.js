@@ -433,7 +433,13 @@
       reportCopyBtn: 'Copy Report',
       toastReportCopied: 'Report copied! Paste it into chat or WhatsApp.',
       toastReportEmpty: 'Please write a short note first.',
-      reportAttachedQ: 'Attached Question'
+      reportAttachedQ: 'Attached Question',
+
+      topicPromptLabel: 'Topic or Custom Request (works with or without PDFs)',
+      topicPromptPlaceholder: 'e.g. Flashcards about Finnish words, or focus on a chapter topic...',
+      topicPromptHint: 'With PDFs: focuses questions on that topic. Without PDFs: uses built-in starter packs or your AI key for any topic.',
+      toastTopicNeedsAi: 'Pick a starter topic pill above, select a PDF, or add your free Gemini key in Settings for custom topics.',
+      toastTopicFiltered: 'Focused on pages matching "{topic}".'
     },
 
     fi: {
@@ -865,7 +871,13 @@
       reportCopyBtn: 'Kopioi raportti',
       toastReportCopied: 'Raportti kopioitu! Liitä se chattiin tai WhatsAppiin.',
       toastReportEmpty: 'Kirjoita ensin lyhyt kuvaus.',
-      reportAttachedQ: 'Liitetty kysymys'
+      reportAttachedQ: 'Liitetty kysymys',
+
+      topicPromptLabel: 'Aihe tai vapaa pyyntö (toimii myös ilman PDF:ää)',
+      topicPromptPlaceholder: 'esim. Muistikortit suomen sanoista tai keskity tiettyyn kappaleeseen...',
+      topicPromptHint: 'PDF:n kanssa: rajaa kysymykset tähän aiheeseen. Ilman PDF:ää: valmiit aloituspakat tai mikä tahansa aihe tekoälyavaimella.',
+      toastTopicNeedsAi: 'Valitse yltä valmis aihepakka, valitse PDF tai lisää ilmainen Gemini-avain asetuksista omille aiheille.',
+      toastTopicFiltered: 'Rajattu sivuille, joissa käsitellään aihetta "{topic}".'
     },
 
     tr: {
@@ -1298,7 +1310,13 @@
       reportCopyBtn: 'Raporu Kopyala',
       toastReportCopied: 'Rapor kopyalandı! Sohbete veya WhatsApp’a yapıştır.',
       toastReportEmpty: 'Lütfen önce kısa bir açıklama yaz.',
-      reportAttachedQ: 'Ekli Soru'
+      reportAttachedQ: 'Ekli Soru',
+
+      topicPromptLabel: 'Konu veya Özel İstek (PDF olmadan da çalışır)',
+      topicPromptPlaceholder: 'örn. Fince kelimeler bilgi kartları veya PDF içinden belli bir konu...',
+      topicPromptHint: 'PDF seçiliyken soruları bu konuya odaklar. PDF olmadan hazır paketleri veya kendi YZ anahtarını kullanır.',
+      toastTopicNeedsAi: 'Yukarıdan hazır konu seç, bir PDF ekle veya özel konular için Ayarlardan ücretsiz Gemini anahtarı ekle.',
+      toastTopicFiltered: '"{topic}" ile eşleşen sayfalara odaklanıldı.'
     },
 
     sv: {
@@ -1731,7 +1749,13 @@
       reportCopyBtn: 'Kopiera rapport',
       toastReportCopied: 'Rapport kopierad! Klistra in i chatten eller WhatsApp.',
       toastReportEmpty: 'Skriv en kort beskrivning först.',
-      reportAttachedQ: 'Bifogad fråga'
+      reportAttachedQ: 'Bifogad fråga',
+
+      topicPromptLabel: 'Ämne eller egen önskan (fungerar även utan PDF)',
+      topicPromptPlaceholder: 't.ex. Flashcards om finska ord eller fokusera på ett kapitel...',
+      topicPromptHint: 'Med PDF: fokuserar frågor på ämnet. Utan PDF: inbyggda startpaket eller valfritt ämne med din AI-nyckel.',
+      toastTopicNeedsAi: 'Välj ett startpaket ovan, välj en PDF eller lägg till gratis Gemini-nyckel i Inställningar.',
+      toastTopicFiltered: 'Fokuserade på sidor som matchar "{topic}".'
     }
   };
 

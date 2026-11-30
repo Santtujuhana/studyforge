@@ -13,6 +13,7 @@
   const Occlusion = StudyForge.Occlusion;
   const StudyTools = StudyForge.StudyTools;
   const Polish = StudyForge.Polish;
+  const TopicPacks = StudyForge.TopicPacks;
   const SampleData = StudyForge.SampleData;
 
   const t = (key, vars) => I18n.t(key, vars);
@@ -959,10 +960,13 @@
     const listEl = $('create-source-list');
     const emptyEl = $('create-no-docs');
 
-    if (state.createSelectedDocIds.size === 0 && state.selectedDocIds.size > 0) {
-      state.createSelectedDocIds = new Set(state.selectedDocIds);
-    } else if (state.createSelectedDocIds.size === 0 && state.documents.length > 0) {
-      state.createSelectedDocIds = new Set([state.documents[0].id]);
+    if (!state.createDocsInitialized) {
+      state.createDocsInitialized = true;
+      if (state.createSelectedDocIds.size === 0 && state.selectedDocIds.size > 0) {
+        state.createSelectedDocIds = new Set(state.selectedDocIds);
+      } else if (state.createSelectedDocIds.size === 0 && state.documents.length > 0) {
+        state.createSelectedDocIds = new Set([state.documents[0].id]);
+      }
     }
 
     const validIds = new Set(state.documents.map((d) => d.id));
@@ -975,11 +979,13 @@
     }
 
     const qLangSelect = $('create-question-language');
-    if (qLangSelect && state.settings.outputLanguage) {
-      if (['auto', 'English', 'Finnish'].includes(state.settings.outputLanguage)) {
+    if (['auto', 'English', 'Finnish', 'Swedish', 'Turkish'].includes(state.settings.outputLanguage)) {
+      if (qLangSelect && state.settings.outputLanguage) {
         qLangSelect.value = state.settings.outputLanguage;
       }
     }
+
+    renderTopicStarterChips();
 
     emptyEl.classList.toggle('hidden', state.documents.length > 0);
     listEl.classList.toggle('hidden', state.documents.length === 0);
@@ -1025,6 +1031,36 @@
     updateEngineBadges();
   }
 
+  function renderTopicStarterChips() {
+    const wrap = $('topic-starter-chips');
+    if (!wrap || !TopicPacks) return;
+    const lang = I18n.getLanguage();
+    const currVal = ($('topic-prompt-input') && $('topic-prompt-input').value.trim()) || '';
+    const chips = TopicPacks.getStarterChips();
+
+    wrap.innerHTML = chips.map((c) => {
+      const label = (c.labels && (c.labels[lang] || c.labels.en)) || c.id;
+      const prompt = (c.prompts && (c.prompts[lang] || c.prompts.en)) || label;
+      const isActive = currVal.toLowerCase() === prompt.toLowerCase();
+      return `<button type="button" class="chip ${isActive ? 'active' : ''}" data-topic-chip="${escapeHtml(prompt)}" data-topic-title="${escapeHtml(label)}">${escapeHtml(label)}</button>`;
+    }).join('');
+
+    wrap.querySelectorAll('[data-topic-chip]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const inp = $('topic-prompt-input');
+        const titleInp = $('exam-title-input');
+        state.createDocsInitialized = true;
+        state.createSelectedDocIds.clear();
+        if (inp) inp.value = btn.dataset.topicChip;
+        if (titleInp) {
+          titleInp.value = btn.dataset.topicTitle;
+          titleInp.dataset.fromChip = '1';
+        }
+        renderCreateView();
+      });
+    });
+  }
+
   function updateCreateModeUi() {
     const isFlash = state.mode === 'flashcards';
     const isMatch = state.mode === 'match';
@@ -1052,7 +1088,9 @@
 
   async function generateStudySession() {
     const selectedDocs = state.documents.filter((d) => state.createSelectedDocIds.has(d.id));
-    if (!selectedDocs.length) {
+    const topicPrompt = ($('topic-prompt-input') && $('topic-prompt-input').value.trim()) || '';
+
+    if (!selectedDocs.length && !topicPrompt) {
       showToast(t('toastSelectPdfFirst'), 'warning');
       return;
     }
@@ -1070,9 +1108,17 @@
       return;
     }
 
+    const matchedPack = !selectedDocs.length && TopicPacks ? TopicPacks.matchBuiltInPack(topicPrompt) : null;
+    const useAiForPromptOnly = !selectedDocs.length && topicPrompt && !matchedPack && isAiConfigured();
+
     if (state.engine === 'ai' && (state.mode === 'practice' || state.mode === 'exam' || state.mode === 'flashcards') && !isAiConfigured()) {
       showToast('Configure an AI API key in Settings, or switch to Smart Local Engine.', 'warning');
       openSettingsModal();
+      return;
+    }
+
+    if (!selectedDocs.length && !matchedPack && state.engine !== 'ai' && !useAiForPromptOnly) {
+      showToast(t('toastTopicNeedsAi'), 'warning');
       return;
     }
 
@@ -1082,13 +1128,98 @@
     const genBtn = $('btn-generate-exam');
     const prevLabel = $('btn-generate-label').textContent;
     genBtn.disabled = true;
-    $('btn-generate-label').textContent = state.engine === 'ai' ? t('btnGeneratingAi') : t('btnGeneratingLocal');
+    const runAi = state.engine === 'ai' || useAiForPromptOnly;
+    $('btn-generate-label').textContent = runAi ? t('btnGeneratingAi') : t('btnGeneratingLocal');
 
     try {
-      const title = ($('exam-title-input').value || '').trim() || `${selectedDocs[0].name}`;
+      const title = ($('exam-title-input').value || '').trim() || (topicPrompt ? topicPrompt.slice(0, 48) : `${selectedDocs[0].name}`);
+
+      // Prepare effective docs & optional built-in Topic Pack shortcut
+      let effectiveDocs = selectedDocs;
+      if (selectedDocs.length && topicPrompt && TopicPacks && !runAi) {
+        const filtered = TopicPacks.filterDocsByTopic(selectedDocs, topicPrompt);
+        if (filtered.matched) {
+          effectiveDocs = filtered.docs;
+          showToast(t('toastTopicFiltered', { topic: topicPrompt }), 'success');
+        }
+      }
+
+      if (!selectedDocs.length && matchedPack && TopicPacks) {
+        trackEvent(`topic-pack-${matchedPack.id}`, matchedPack.title);
+        const packDoc = TopicPacks.buildPackDocument(matchedPack);
+
+        if (state.mode === 'flashcards') {
+          const cards = TopicPacks.buildPackFlashcards(matchedPack, state.questionCount);
+          startFlashcardsSession(title, cards);
+          switchView('arena');
+          trackEvent('mode-flashcards', 'Started flashcards');
+          showToast(`${cards.length} flashcards!`, 'success');
+          return;
+        }
+        if (state.mode === 'cheatsheet') {
+          const sheet = StudyTools.buildCheatSheet([packDoc], {}, chosenLanguage);
+          startCheatSheetSession(title, sheet);
+          switchView('arena');
+          trackEvent('mode-cheatsheet', 'Started cheatsheet');
+          return;
+        }
+        if (state.mode === 'match') {
+          const built = StudyTools.buildMatchPairs([packDoc], state.questionCount, {}, chosenLanguage);
+          startMatchSession(title, built.pairs, matchedPack.id);
+          switchView('arena');
+          trackEvent('mode-match', 'Started match');
+          return;
+        }
+        if (state.mode === 'formula') {
+          const questions = StudyTools.buildFormulaDrill([packDoc], state.questionCount, {}, chosenLanguage);
+          const formulaExam = {
+            id: Storage.uid('exm'),
+            title: `${title} — ${t('modeFormulaTitle')}`,
+            mode: 'practice',
+            engine: 'local',
+            sourceDocIds: [],
+            sourceDocNames: [matchedPack.title],
+            config: { count: questions.length, difficulty: 'mixed', types: ['mcq'], timeLimitMin: 0, language: chosenLanguage },
+            questions,
+            createdAt: Date.now(),
+            status: 'in_progress',
+            savedState: null
+          };
+          await Storage.exams.save(formulaExam);
+          await reloadData();
+          startExamSession(formulaExam);
+          switchView('arena');
+          trackEvent('mode-formula', 'Started formula');
+          showToast(`${questions.length} questions ready!`, 'success');
+          return;
+        }
+
+        const questions = TopicPacks.buildPackQuestions(matchedPack, state.questionCount, types, state.difficulty, I18n.getLanguage());
+        const timeLimitMin = state.mode === 'exam' ? parseInt($('time-limit-select').value, 10) || 15 : 0;
+        const packExam = {
+          id: Storage.uid('exm'),
+          title,
+          mode: state.mode,
+          engine: 'local',
+          sourceDocIds: [],
+          sourceDocNames: [matchedPack.title],
+          config: { count: questions.length, difficulty: state.difficulty, types, timeLimitMin, language: chosenLanguage },
+          questions,
+          createdAt: Date.now(),
+          status: 'in_progress',
+          savedState: null
+        };
+        await Storage.exams.save(packExam);
+        await reloadData();
+        startExamSession(packExam);
+        switchView('arena');
+        trackEvent(`mode-${state.mode}`, `Started ${state.mode}`);
+        showToast(`${questions.length} questions ready!`, 'success');
+        return;
+      }
 
       if (state.mode === 'cheatsheet') {
-        const sheet = StudyTools.buildCheatSheet(selectedDocs, pageFilters, chosenLanguage);
+        const sheet = StudyTools.buildCheatSheet(effectiveDocs, pageFilters, chosenLanguage);
         startCheatSheetSession(title, sheet);
         switchView('arena');
         trackEvent('mode-cheatsheet', 'Started cheatsheet');
@@ -1096,22 +1227,37 @@
       }
 
       if (state.mode === 'match') {
-        const built = StudyTools.buildMatchPairs(selectedDocs, state.questionCount, pageFilters, chosenLanguage);
-        startMatchSession(title, built.pairs, selectedDocs.map((d) => d.id).join(','));
+        if (!effectiveDocs.length && runAi) {
+          const aiSettings = Object.assign({}, state.settings, { outputLanguage: chosenLanguage });
+          const cards = await AiGen.generateFlashcards([], { count: Math.max(6, state.questionCount), topicPrompt }, aiSettings);
+          const aiPairs = cards.map((c, idx) => ({
+            id: `aimp_${idx + 1}`,
+            left: c.front,
+            right: c.back,
+            sourceDocName: title,
+            sourcePage: 1
+          }));
+          startMatchSession(title, aiPairs, `topic_${topicPrompt.slice(0, 24)}`);
+          switchView('arena');
+          trackEvent('mode-match', 'Started match');
+          return;
+        }
+        const built = StudyTools.buildMatchPairs(effectiveDocs, state.questionCount, pageFilters, chosenLanguage);
+        startMatchSession(title, built.pairs, effectiveDocs.map((d) => d.id).join(','));
         switchView('arena');
         trackEvent('mode-match', 'Started match');
         return;
       }
 
       if (state.mode === 'formula') {
-        const questions = StudyTools.buildFormulaDrill(selectedDocs, state.questionCount, pageFilters, chosenLanguage);
+        const questions = StudyTools.buildFormulaDrill(effectiveDocs, state.questionCount, pageFilters, chosenLanguage);
         const formulaExam = {
           id: Storage.uid('exm'),
           title: `${title} — ${t('modeFormulaTitle')}`,
           mode: 'practice',
           engine: 'local',
-          sourceDocIds: selectedDocs.map((d) => d.id),
-          sourceDocNames: selectedDocs.map((d) => d.name),
+          sourceDocIds: effectiveDocs.map((d) => d.id),
+          sourceDocNames: effectiveDocs.map((d) => d.name),
           config: {
             count: questions.length,
             difficulty: 'mixed',
@@ -1135,9 +1281,9 @@
 
       if (state.mode === 'flashcards') {
         const aiSettings = Object.assign({}, state.settings, { outputLanguage: chosenLanguage });
-        const cards = state.engine === 'ai'
-          ? await AiGen.generateFlashcards(selectedDocs, { count: state.questionCount, pageFilters }, aiSettings)
-          : LocalGen.generateFlashcards(selectedDocs, { count: state.questionCount, pageFilters, language: chosenLanguage });
+        const cards = runAi
+          ? await AiGen.generateFlashcards(effectiveDocs, { count: state.questionCount, pageFilters, topicPrompt }, aiSettings)
+          : LocalGen.generateFlashcards(effectiveDocs, { count: state.questionCount, pageFilters, language: chosenLanguage });
 
         startFlashcardsSession(title, cards);
         switchView('arena');
@@ -1151,13 +1297,14 @@
         difficulty: state.difficulty,
         types,
         pageFilters,
+        topicPrompt,
         language: chosenLanguage
       };
 
       const aiSettings = Object.assign({}, state.settings, { outputLanguage: chosenLanguage });
-      const questions = state.engine === 'ai'
-        ? await AiGen.generateQuestions(selectedDocs, options, aiSettings)
-        : LocalGen.generateQuestions(selectedDocs, options);
+      const questions = runAi
+        ? await AiGen.generateQuestions(effectiveDocs, options, aiSettings)
+        : LocalGen.generateQuestions(effectiveDocs, options);
 
       const timeLimitMin = state.mode === 'exam' ? parseInt($('time-limit-select').value, 10) || 15 : 0;
 
@@ -1165,9 +1312,9 @@
         id: Storage.uid('exm'),
         title,
         mode: state.mode,
-        engine: state.engine,
-        sourceDocIds: selectedDocs.map((d) => d.id),
-        sourceDocNames: selectedDocs.map((d) => d.name),
+        engine: runAi ? 'ai' : 'local',
+        sourceDocIds: effectiveDocs.map((d) => d.id),
+        sourceDocNames: effectiveDocs.length ? effectiveDocs.map((d) => d.name) : [title],
         config: {
           count: questions.length,
           difficulty: state.difficulty,
@@ -3599,6 +3746,7 @@
       renderCreateView();
     });
     $('btn-clear-all-docs').addEventListener('click', () => {
+      state.createDocsInitialized = true;
       state.createSelectedDocIds.clear();
       renderCreateView();
     });

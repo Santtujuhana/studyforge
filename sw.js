@@ -1,4 +1,4 @@
-const CACHE_NAME = 'studyforge-v12';
+const CACHE_NAME = 'studyforge-v13';
 const APP_SHELL = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const APP_SHELL = [
   './js/occlusion.js',
   './js/study-tools.js',
   './js/polish-tools.js',
+  './js/topic-packs.js',
   './js/sample-data.js',
   './js/app.js',
   './manifest.webmanifest',
