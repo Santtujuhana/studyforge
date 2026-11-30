@@ -1164,6 +1164,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   max-height: 90vh;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   box-shadow: var(--shadow-lg);
 }
 .modal-lg { max-width: 780px; }
@@ -1185,6 +1186,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -1828,6 +1830,9 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   .input-compact { min-width: 0; width: 100%; }
   .search-box { min-width: 0; width: 100%; }
   .btn, .option-btn, .nav-pill { min-height: 44px; }
+  .modal-footer { padding: 12px 16px; gap: 8px; }
+  .modal-footer .btn { flex: 1 1 calc(50% - 6px); white-space: normal; text-align: center; min-width: 0; padding: 9px 10px; }
+  .modal-footer .spacer { display: none; }
   input, select, textarea { font-size: 16px; }
 }
 
