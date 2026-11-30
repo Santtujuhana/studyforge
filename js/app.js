@@ -1888,10 +1888,89 @@
   }
 
   let deferredInstallPrompt = null;
+  let swRegistration = null;
+  let waitingWorker = null;
+  let refreshing = false;
+
+  function showUpdateBanner(worker) {
+    waitingWorker = worker || null;
+    const updateBanner = $('update-banner');
+    if (updateBanner) updateBanner.classList.remove('hidden');
+  }
 
   function setupPwaFeatures() {
+    const updateBanner = $('update-banner');
+    const applyUpdateBtn = $('btn-apply-update');
+    const dismissUpdateBtn = $('btn-dismiss-update');
+    const checkUpdatesBtn = $('btn-check-updates');
+
+    if (applyUpdateBtn) {
+      applyUpdateBtn.addEventListener('click', () => {
+        if (waitingWorker) {
+          waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+        } else {
+          global.location.reload();
+        }
+      });
+    }
+    if (dismissUpdateBtn && updateBanner) {
+      dismissUpdateBtn.addEventListener('click', () => updateBanner.classList.add('hidden'));
+    }
+
     if ('serviceWorker' in navigator && global.location && (global.location.protocol === 'http:' || global.location.protocol === 'https:')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!refreshing) {
+          refreshing = true;
+          global.location.reload();
+        }
+      });
+
+      navigator.serviceWorker.register('./sw.js').then((reg) => {
+        swRegistration = reg;
+        if (reg.waiting && navigator.serviceWorker.controller) {
+          showUpdateBanner(reg.waiting);
+        }
+        reg.addEventListener('updatefound', () => {
+          const newWorker = reg.installing;
+          if (!newWorker) return;
+          newWorker.addEventListener('statechange', () => {
+            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              showUpdateBanner(newWorker);
+            }
+          });
+        });
+      }).catch(() => {});
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && swRegistration) {
+          swRegistration.update().catch(() => {});
+        }
+      });
+    }
+
+    if (checkUpdatesBtn) {
+      checkUpdatesBtn.addEventListener('click', async () => {
+        if (!swRegistration) {
+          showToast(t('toastUpToDate'), 'success');
+          return;
+        }
+        showToast(t('toastCheckingUpdates'), '');
+        try {
+          await swRegistration.update();
+          if (swRegistration.waiting) {
+            showUpdateBanner(swRegistration.waiting);
+            closeAllModals();
+            showToast(t('toastUpdateFound'), 'success');
+          } else if (swRegistration.installing) {
+            closeAllModals();
+            showToast(t('toastUpdateFound'), 'success');
+          } else {
+            showToast(t('toastUpToDate'), 'success');
+          }
+        } catch (_err) {
+          showToast(t('toastUpToDate'), '');
+        }
+      });
     }
 
     const banner = $('install-banner');

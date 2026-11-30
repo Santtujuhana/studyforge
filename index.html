@@ -124,6 +124,23 @@
         </div>
       </div>
 
+      <!-- PWA Update Available Banner -->
+      <div class="update-banner hidden no-print" id="update-banner">
+        <div class="install-banner-content">
+          <div class="update-banner-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          </div>
+          <div>
+            <div class="update-banner-title" data-i18n="updateAvailableTitle">New update available</div>
+            <div class="install-banner-text" data-i18n="updateAvailableText">Tap to load the latest version of StudyForge. Your saved PDFs stay safe.</div>
+          </div>
+        </div>
+        <div class="inline-actions">
+          <button type="button" class="btn btn-success btn-sm" id="btn-apply-update" data-i18n="updateNowBtn">Update Now</button>
+          <button type="button" class="icon-btn" id="btn-dismiss-update" aria-label="Dismiss update banner">&times;</button>
+        </div>
+      </div>
+
       <!-- VIEW 1: LIBRARY -->
       <section class="view active" id="view-library" aria-labelledby="heading-library">
         <div class="view-header">
@@ -486,6 +503,7 @@
         <div class="form-group">
           <label data-i18n="backupLabel">Backup &amp; Data Management</label>
           <div class="inline-actions wrap">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-check-updates" data-i18n="checkUpdatesBtn">Check for Updates</button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-export-data" data-i18n="exportBackup">Export Backup (.json)</button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-import-data" data-i18n="importBackup">Import Backup</button>
             <input type="file" id="import-file-input" accept=".json,application/json" hidden />
