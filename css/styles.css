@@ -1493,17 +1493,13 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
     display: flex;
     align-items: center;
     justify-content: space-between;
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
     width: 100%;
-    padding: calc(env(safe-area-inset-top, 0px) + 14px) 16px 12px;
-    background-color: var(--surface);
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 10px;
+    background: var(--surface);
     border-bottom: 1px solid var(--border);
-    transform: translateZ(0);
-    -webkit-transform: translateZ(0);
-    z-index: 45;
+    position: sticky;
+    top: 0;
+    z-index: 40;
   }
   .brand-inline { display: flex; align-items: center; gap: 9px; }
   .mobile-nav {
@@ -1537,10 +1533,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
     cursor: pointer;
   }
   .mobile-nav-btn.active { color: var(--accent); background: var(--accent-soft); }
-  .main-content {
-    width: 100%;
-    padding: calc(env(safe-area-inset-top, 0px) + 78px) 16px calc(96px + env(safe-area-inset-bottom, 0px));
-  }
+  .main-content { width: 100%; padding: 16px 16px calc(96px + env(safe-area-inset-bottom, 0px)); }
   .doc-grid, .create-layout, .arena-workspace, .breakdown-grid, .results-hero, .form-row, .mode-cards, .stats-grid, .review-answer-compare, .engine-choice, .type-checkboxes, .tf-grid, .insights-grid, .cs-term-grid {
     grid-template-columns: 1fr;
   }
