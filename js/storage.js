@@ -4,14 +4,24 @@
   const StudyForge = (global.StudyForge = global.StudyForge || {});
 
   const DB_NAME = 'StudyForgeDB';
-  const DB_VERSION = 1;
-  const STORES = ['documents', 'exams', 'attempts'];
+  const DB_VERSION = 2;
+  const STORES = ['documents', 'exams', 'attempts', 'weakSpots'];
   const SETTINGS_KEY = 'studyforge_settings';
+  const STUDY_LOG_KEY = 'studyforge_study_log';
   const FALLBACK_PREFIX = 'studyforge_store_';
+
+  const BOX_INTERVALS_MS = [
+    0,
+    12 * 3600 * 1000,       // box 1: 12h
+    2 * 24 * 3600 * 1000,   // box 2: 2d
+    5 * 24 * 3600 * 1000,   // box 3: 5d
+    14 * 24 * 3600 * 1000   // box 4: 14d
+  ];
 
   const DEFAULT_SETTINGS = {
     theme: 'light',
     uiLanguage: 'en',
+    dailyGoal: 20,
     aiProvider: 'none',
     apiKey: '',
     aiModel: 'gemini-2.5-flash',
@@ -25,6 +35,15 @@
   function uid(prefix) {
     const rand = Math.random().toString(36).slice(2, 8);
     return `${prefix || 'id'}_${Date.now().toString(36)}_${rand}`;
+  }
+
+  function hashString(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
   }
 
   function openDb() {
@@ -168,21 +187,168 @@
     return next;
   }
 
+  // ---------- Weak Spots & Spaced Repetition ----------
+  async function recordQuestionOutcome(question, isCorrect) {
+    if (!question || !question.prompt) return null;
+    const keySource = `${String(question.prompt).trim()}|${question.sourceDocName || ''}`;
+    const id = `ws_${hashString(keySource)}`;
+    const existing = await getById('weakSpots', id);
+    const now = Date.now();
+
+    if (!isCorrect) {
+      const next = Object.assign({}, existing || {}, {
+        id,
+        question: Object.assign({}, question, { id: question.id || id }),
+        sourceDocName: question.sourceDocName || 'Study Notes',
+        wrongCount: ((existing && existing.wrongCount) || 0) + 1,
+        rightCount: (existing && existing.rightCount) || 0,
+        streak: 0,
+        box: 1,
+        graduated: false,
+        nextReviewAt: now,
+        updatedAt: now
+      });
+      return put('weakSpots', next);
+    }
+
+    if (!existing) return null;
+
+    const nextStreak = (existing.streak || 0) + 1;
+    const nextBox = Math.min(4, (existing.box || 1) + 1);
+    if (nextBox >= 4 && nextStreak >= 2) {
+      await remove('weakSpots', id);
+      return null;
+    }
+
+    const next = Object.assign({}, existing, {
+      rightCount: (existing.rightCount || 0) + 1,
+      streak: nextStreak,
+      box: nextBox,
+      graduated: false,
+      nextReviewAt: now + BOX_INTERVALS_MS[nextBox],
+      updatedAt: now
+    });
+    return put('weakSpots', next);
+  }
+
+  // ---------- Study Streak & Daily Activity Log ----------
+  function toLocalDateKey(dateObj) {
+    const d = dateObj || new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function getStudyLog() {
+    try {
+      const raw = global.localStorage.getItem(STUDY_LOG_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_err) {
+      return {};
+    }
+  }
+
+  function saveStudyLog(logObj) {
+    try {
+      global.localStorage.setItem(STUDY_LOG_KEY, JSON.stringify(logObj || {}));
+    } catch (_err) {
+      // Ignore quota errors
+    }
+  }
+
+  function recordStudyActivity(count) {
+    const inc = Math.max(0, Math.round(count || 0));
+    if (!inc) return getStudyLog();
+    const log = getStudyLog();
+    const key = toLocalDateKey(new Date());
+    log[key] = (log[key] || 0) + inc;
+    saveStudyLog(log);
+    return log;
+  }
+
+  function getStudyStreakStats(dailyGoal) {
+    const goal = Math.max(1, Number(dailyGoal) || getSettings().dailyGoal || 20);
+    const log = getStudyLog();
+    const today = new Date();
+    const todayKey = toLocalDateKey(today);
+    const todayCount = log[todayKey] || 0;
+
+    // Last 7 days (oldest -> today)
+    const last7Days = [];
+    for (let offset = 6; offset >= 0; offset--) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
+      const key = toLocalDateKey(d);
+      const count = log[key] || 0;
+      last7Days.push({
+        dateKey: key,
+        dayNum: d.getDate(),
+        weekdayIdx: d.getDay(),
+        count,
+        metGoal: count >= goal
+      });
+    }
+
+    // Current consecutive streak (active days up to today or yesterday)
+    let currentStreak = 0;
+    const startOffset = (log[todayKey] || 0) > 0 ? 0 : 1;
+    for (let offset = startOffset; offset < 365; offset++) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
+      const key = toLocalDateKey(d);
+      if ((log[key] || 0) > 0) {
+        currentStreak++;
+      } else {
+        break;
+      }
+    }
+
+    // Best streak across recorded dates
+    const activeDates = Object.keys(log).filter((k) => (log[k] || 0) > 0).sort();
+    let bestStreak = 0;
+    let run = 0;
+    let prevMs = null;
+    for (const k of activeDates) {
+      const parts = k.split('-').map((n) => parseInt(n, 10));
+      const ms = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
+      if (prevMs !== null && Math.round((ms - prevMs) / 86400000) === 1) {
+        run++;
+      } else {
+        run = 1;
+      }
+      if (run > bestStreak) bestStreak = run;
+      prevMs = ms;
+    }
+
+    return {
+      todayCount,
+      dailyGoal: goal,
+      currentStreak,
+      bestStreak,
+      last7Days
+    };
+  }
+
   async function exportAll() {
-    const [documents, exams, attempts] = await Promise.all([
+    const [documents, exams, attempts, weakSpots] = await Promise.all([
       getAll('documents'),
       getAll('exams'),
-      getAll('attempts')
+      getAll('attempts'),
+      getAll('weakSpots')
     ]);
     const settings = getSettings();
     return {
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       documents,
       exams,
       attempts,
+      weakSpots,
+      studyLog: getStudyLog(),
       settings: {
         theme: settings.theme,
+        uiLanguage: settings.uiLanguage,
+        dailyGoal: settings.dailyGoal,
         aiProvider: settings.aiProvider,
         aiModel: settings.aiModel,
         customBaseUrl: settings.customBaseUrl,
@@ -224,6 +390,17 @@
         }
       }
     }
+    if (Array.isArray(payload.weakSpots)) {
+      for (const ws of payload.weakSpots) {
+        if (ws && ws.id && ws.question) {
+          await put('weakSpots', ws);
+        }
+      }
+    }
+    if (payload.studyLog && typeof payload.studyLog === 'object') {
+      const merged = Object.assign({}, getStudyLog(), payload.studyLog);
+      saveStudyLog(merged);
+    }
     if (payload.settings && typeof payload.settings === 'object') {
       saveSettings(payload.settings);
     }
@@ -232,6 +409,7 @@
 
   async function clearAllData() {
     await Promise.all(STORES.map((s) => clearStore(s)));
+    saveStudyLog({});
   }
 
   StudyForge.Storage = {
@@ -241,6 +419,9 @@
     exportAll,
     importAll,
     clearAllData,
+    recordQuestionOutcome,
+    recordStudyActivity,
+    getStudyStreakStats,
     documents: {
       getAll: () => getAll('documents'),
       get: (id) => getById('documents', id),
@@ -258,6 +439,13 @@
       get: (id) => getById('attempts', id),
       save: (attempt) => put('attempts', attempt),
       delete: (id) => remove('attempts', id)
+    },
+    weakSpots: {
+      getAll: () => getAll('weakSpots'),
+      get: (id) => getById('weakSpots', id),
+      save: (ws) => put('weakSpots', ws),
+      delete: (id) => remove('weakSpots', id),
+      clear: () => clearStore('weakSpots')
     }
   };
 })(window);

@@ -489,18 +489,73 @@
     return headings;
   }
 
+  function extractTablesFromText(text) {
+    if (!text) return [];
+    const lines = text.split('\n');
+    const tables = [];
+    let currentRows = [];
+
+    const flushTable = () => {
+      if (currentRows.length < 2) {
+        currentRows = [];
+        return;
+      }
+      // Filter out markdown separator rows like | --- | --- |
+      const cleanRows = currentRows.filter((cells) => !cells.every((c) => /^[:\-—\s]+$/.test(c)));
+      if (cleanRows.length >= 3) {
+        const headers = cleanRows[0];
+        const colCount = headers.length;
+        if (colCount >= 2 && colCount <= 8) {
+          const dataRows = [];
+          for (let i = 1; i < cleanRows.length; i++) {
+            const row = cleanRows[i];
+            if (row.length === colCount) {
+              dataRows.push(row);
+            } else if (row.length > 0 && row.length < colCount && dataRows.length > 0) {
+              // Wrapped continuation cell: append to previous row's last non-empty column
+              const prev = dataRows[dataRows.length - 1];
+              for (let c = 0; c < row.length; c++) {
+                if (row[c]) prev[c] = prev[c] ? `${prev[c]} ${row[c]}` : row[c];
+              }
+            }
+          }
+          if (dataRows.length >= 2) {
+            tables.push({ headers, rows: dataRows });
+          }
+        }
+      }
+      currentRows = [];
+    };
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (line.includes('|')) {
+        const trimmedPipe = line.replace(/^\|/, '').replace(/\|$/, '');
+        const cells = trimmedPipe.split('|').map((c) => c.trim());
+        if (cells.length >= 2 && cells.some(Boolean)) {
+          currentRows.push(cells);
+          continue;
+        }
+      }
+      flushTable();
+    }
+    flushTable();
+    return tables;
+  }
+
   async function parseFile(file, onProgress) {
     const name = file.name || 'Untitled';
     const ext = name.split('.').pop().toLowerCase();
     let pages;
+    let rawBuffer = null;
 
     if (ext === 'pdf' || file.type === 'application/pdf') {
       if (onProgress) onProgress(10, 'Reading PDF file...');
-      const buffer = await file.arrayBuffer();
+      rawBuffer = await file.arrayBuffer();
       try {
-        pages = await parseWithPdfJs(buffer, onProgress);
+        pages = await parseWithPdfJs(rawBuffer, onProgress);
       } catch (_pdfjsErr) {
-        pages = await parseWithPureJsFallback(buffer, onProgress);
+        pages = await parseWithPureJsFallback(rawBuffer, onProgress);
       }
       pages = stripRepeatedHeadersFooters(pages);
     } else if (ext === 'txt' || ext === 'md' || (file.type && file.type.startsWith('text/'))) {
@@ -513,11 +568,15 @@
 
     if (onProgress) onProgress(95, 'Indexing study topics...');
 
-    const nonEmptyPages = pages.map((p, i) => ({
-      pageNum: p.pageNum || i + 1,
-      text: (p.text || '').trim(),
-      headings: p.headings || []
-    }));
+    const nonEmptyPages = pages.map((p, i) => {
+      const txt = (p.text || '').trim();
+      return {
+        pageNum: p.pageNum || i + 1,
+        text: txt,
+        headings: p.headings || [],
+        tables: extractTablesFromText(txt)
+      };
+    });
 
     const fullText = nonEmptyPages.map((p) => p.text).join('\n').trim();
     const wordCount = fullText ? fullText.split(/\s+/).filter(Boolean).length : 0;
@@ -535,7 +594,8 @@
       pages: nonEmptyPages,
       topics,
       warning,
-      uploadedAt: Date.now()
+      uploadedAt: Date.now(),
+      _rawBuffer: warning === 'SCANNED_PDF' ? rawBuffer : null
     };
   }
 
@@ -560,6 +620,8 @@
   StudyForge.PdfParser = {
     parseFile,
     parsePageRangeFilter,
-    cleanPageText
+    cleanPageText,
+    extractTablesFromText,
+    deriveTopics
   };
 })(window);

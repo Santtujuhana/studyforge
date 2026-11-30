@@ -32,7 +32,7 @@
       dropzoneTitle: 'Drop your school PDFs here',
       dropzoneOr: 'or',
       dropzoneBrowse: 'browse files',
-      dropzoneHint: 'Supports .pdf, .txt, and .md · Upload multiple chapters at once',
+      dropzoneHint: 'Supports .pdf, .txt, .md, photos (.jpg/.png OCR), or .studyforge.json',
       subjectTagLabel: 'Subject / Course tag:',
       subjectPlaceholder: 'e.g. Biology, History, Calculus',
       readingPdf: 'Reading PDF...',
@@ -238,7 +238,43 @@
       toastOffline: 'You are offline. Smart Local Engine and saved PDFs still work!',
       toastOnline: 'Back online.',
       toastEnterAnswerFirst: 'Select or type an answer first.',
-      confirmClearAll: 'Delete all uploaded PDFs, saved exams, and history? This cannot be undone.'
+      confirmClearAll: 'Delete all uploaded PDFs, saved exams, and history? This cannot be undone.',
+
+      importSharedBtn: 'Import Quiz',
+      shareQuizBtn: 'Share Quiz',
+      shareModalTitle: 'Share Quiz with Friends',
+      shareModalBanner: 'Send this link to your study friends — they can open and take this exact quiz on their phone right away without uploading PDFs or needing an API key.',
+      copyLinkBtn: 'Copy Link',
+      nativeShareBtn: 'Share via...',
+      downloadQuizFileBtn: 'Download Quiz File (.studyforge.json)',
+      shareLinkLongWarn: 'This quiz is quite large; if a messaging app clips the link, share the .studyforge.json file below instead.',
+      toastLinkCopied: 'Quiz link copied!',
+      toastSharedQuizLoaded: 'Opened shared quiz: {title}',
+      sharedBadge: 'Shared Quiz',
+
+      ocrBannerText: 'This PDF has little or no selectable text. Run OCR to read scanned slides (EN + FI).',
+      runOcrBtn: 'Run OCR (EN + FI)',
+      ocrRunningToast: 'Running OCR text recognition...',
+      ocrSuccessToast: 'OCR extracted {words} words!',
+      ocrRepickToast: 'Please re-select that PDF file to scan it with OCR.',
+
+      streakSidebarLabel: '{n} day streak',
+      streakPanelTitle: 'Study Streak & Daily Goal',
+      streakCurrent: 'Current Streak',
+      streakBest: 'Best Streak',
+      streakToday: 'Today',
+      streakDaysUnit: 'days',
+      dailyGoalLabel: 'Daily goal:',
+      goalQuestionsPerDay: '{n} / day',
+
+      weakPanelTitle: 'Weak Spots & Spaced Review',
+      weakDueSummary: '{due} due now · {total} tracked',
+      weakEmptyText: 'No weak spots right now! Missed questions appear here for spaced review.',
+      drillWeakBtn: 'Drill Weak Spots ({n})',
+      resetWeakBtn: 'Reset',
+      weakDrillTitle: 'Weak Spots Review',
+      toastWeakDrilled: 'Starting Weak Spots review ({n} questions)!',
+      toastWeakCleared: 'Weak spots cleared.'
     },
 
     fi: {
@@ -269,7 +305,7 @@
       dropzoneTitle: 'Pudota koulun PDF-tiedostot tähän',
       dropzoneOr: 'tai',
       dropzoneBrowse: 'valitse tiedostot',
-      dropzoneHint: 'Tukee .pdf-, .txt- ja .md-tiedostoja · Voit ladata useita kappaleita kerralla',
+      dropzoneHint: 'Tukee .pdf-, .txt-, .md-tiedostoja, kuvia (.jpg/.png OCR) tai .studyforge.json',
       subjectTagLabel: 'Aine / kurssi:',
       subjectPlaceholder: 'esim. Biologia, Fysiikka, Valmistustekniikka',
       readingPdf: 'Luetaan PDF-tiedostoa...',
@@ -475,7 +511,43 @@
       toastOffline: 'Olet offline-tilassa. Paikallinen moottori ja tallennetut PDF:t toimivat silti!',
       toastOnline: 'Yhteys palautunut.',
       toastEnterAnswerFirst: 'Valitse tai kirjoita vastaus ensin.',
-      confirmClearAll: 'Poistetaanko kaikki ladatut PDF:t, kokeet ja historia? Tätä ei voi perua.'
+      confirmClearAll: 'Poistetaanko kaikki ladatut PDF:t, kokeet ja historia? Tätä ei voi perua.',
+
+      importSharedBtn: 'Tuo koe',
+      shareQuizBtn: 'Jaa koe',
+      shareModalTitle: 'Jaa koe opiskelukavereille',
+      shareModalBanner: 'Lähetä tämä linkki opiskelukavereillesi — he voivat avata ja tehdä tämän täsmälleen saman kokeen puhelimellaan heti ilman PDF-latauksia tai API-avainta.',
+      copyLinkBtn: 'Kopioi linkki',
+      nativeShareBtn: 'Jaa sovelluksella...',
+      downloadQuizFileBtn: 'Lataa koetiedosto (.studyforge.json)',
+      shareLinkLongWarn: 'Tämä koe on melko suuri; jos viestisovellus katkaisee linkin, jaa sen sijaan alla oleva .studyforge.json-tiedosto.',
+      toastLinkCopied: 'Koelinkki kopioitu!',
+      toastSharedQuizLoaded: 'Jaettu koe avattu: {title}',
+      sharedBadge: 'Jaettu koe',
+
+      ocrBannerText: 'Tässä PDF:ssä on vähän tai ei lainkaan valittavaa tekstiä. Aja OCR lukeaksesi skannatut diat (EN + FI).',
+      runOcrBtn: 'Lue teksti OCR:llä (EN + FI)',
+      ocrRunningToast: 'Suoritetaan OCR-tekstintunnistusta...',
+      ocrSuccessToast: 'OCR tunnisti {words} sanaa!',
+      ocrRepickToast: 'Valitse kyseinen PDF-tiedosto uudelleen OCR-skannausta varten.',
+
+      streakSidebarLabel: '{n} pv putki',
+      streakPanelTitle: 'Opiskeluputki ja päivätavoite',
+      streakCurrent: 'Nykyinen putki',
+      streakBest: 'Paras putki',
+      streakToday: 'Tänään',
+      streakDaysUnit: 'pv',
+      dailyGoalLabel: 'Päivätavoite:',
+      goalQuestionsPerDay: '{n} / pv',
+
+      weakPanelTitle: 'Heikot kohdat ja kertaus',
+      weakDueSummary: '{due} kerrattavana nyt · {total} seurannassa',
+      weakEmptyText: 'Ei heikkoja kohtia juuri nyt! Väärin menneet kysymykset kerääntyvät tänne ajastettua kertausta varten.',
+      drillWeakBtn: 'Kertaa heikot ({n})',
+      resetWeakBtn: 'Nollaa',
+      weakDrillTitle: 'Heikkojen kohtien kertaus',
+      toastWeakDrilled: 'Aloitetaan heikkojen kohtien kertaus ({n} kysymystä)!',
+      toastWeakCleared: 'Heikot kohdat tyhjennetty.'
     }
   };
 

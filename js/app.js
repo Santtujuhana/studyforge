@@ -7,6 +7,8 @@
   const PdfParser = StudyForge.PdfParser;
   const LocalGen = StudyForge.LocalGenerator;
   const AiGen = StudyForge.AiGenerator;
+  const Share = StudyForge.Share;
+  const Ocr = StudyForge.Ocr;
   const SampleData = StudyForge.SampleData;
 
   const t = (key, vars) => I18n.t(key, vars);
@@ -16,6 +18,10 @@
     documents: [],
     exams: [],
     attempts: [],
+    weakSpots: [],
+    rawPdfBuffers: new Map(),
+    shareExam: null,
+    ocrTargetDocId: null,
     settings: Storage.getSettings(),
     selectedDocIds: new Set(),
     createSelectedDocIds: new Set(),
@@ -218,19 +224,35 @@
     if (viewName === 'arena') renderArenaVisibility();
   }
 
+  function updateStreakSidebarPill() {
+    const pill = $('sidebar-streak-pill');
+    const txt = $('sidebar-streak-text');
+    if (!pill || !txt) return;
+    const stats = Storage.getStudyStreakStats(state.settings.dailyGoal);
+    if (stats.currentStreak > 0) {
+      pill.classList.remove('hidden');
+      txt.textContent = t('streakSidebarLabel', { n: stats.currentStreak });
+    } else {
+      pill.classList.add('hidden');
+    }
+  }
+
   // ---------- Data Loading ----------
   async function reloadData() {
-    const [docs, exams, attempts] = await Promise.all([
+    const [docs, exams, attempts, weakSpots] = await Promise.all([
       Storage.documents.getAll(),
       Storage.exams.getAll(),
-      Storage.attempts.getAll()
+      Storage.attempts.getAll(),
+      Storage.weakSpots.getAll()
     ]);
     state.documents = docs.sort((a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0));
     state.exams = exams.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     state.attempts = attempts.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+    state.weakSpots = weakSpots;
 
     const docBadge = $('badge-docs');
     if (docBadge) docBadge.textContent = String(state.documents.length);
+    updateStreakSidebarPill();
   }
 
   // ---------- Library View ----------
@@ -321,7 +343,10 @@
           </div>
           <div class="doc-topics">${warnHtml}${topicsHtml || `<span class="topic-chip">${escapeHtml(t('readyForStudy'))}</span>`}</div>
           <div class="doc-card-actions">
-            <button class="btn btn-ghost btn-xs btn-preview-doc" data-id="${escapeHtml(doc.id)}">${escapeHtml(t('previewBtn'))}</button>
+            <div class="inline-actions">
+              <button class="btn btn-ghost btn-xs btn-preview-doc" data-id="${escapeHtml(doc.id)}">${escapeHtml(t('previewBtn'))}</button>
+              ${doc.warning === 'SCANNED_PDF' ? `<button class="btn btn-secondary btn-xs btn-ocr-doc" data-id="${escapeHtml(doc.id)}">OCR</button>` : ''}
+            </div>
             <div class="inline-actions">
               <button class="btn btn-secondary btn-xs btn-quick-quiz" data-id="${escapeHtml(doc.id)}">${escapeHtml(t('makeTestBtn'))}</button>
               <button class="btn btn-ghost btn-xs btn-delete-doc" data-id="${escapeHtml(doc.id)}" title="Delete">&times;</button>
@@ -341,6 +366,10 @@
 
     grid.querySelectorAll('.btn-preview-doc').forEach((btn) => {
       btn.addEventListener('click', () => openDocPreview(btn.dataset.id));
+    });
+
+    grid.querySelectorAll('.btn-ocr-doc').forEach((btn) => {
+      btn.addEventListener('click', () => triggerOcrForDocId(btn.dataset.id));
     });
 
     grid.querySelectorAll('.btn-quick-quiz').forEach((btn) => {
@@ -381,14 +410,48 @@
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
+      const lowerName = (file.name || '').toLowerCase();
       try {
+        if (lowerName.endsWith('.json')) {
+          const text = await file.text();
+          const sharedExam = Share.parseQuizFileText(text);
+          await Storage.exams.save(sharedExam);
+          await reloadData();
+          progressWrap.classList.add('hidden');
+          $('file-input').value = '';
+          startExamSession(sharedExam);
+          switchView('arena');
+          showToast(t('toastSharedQuizLoaded', { title: sharedExam.title }), 'success');
+          return;
+        }
+
+        if (/\.(png|jpe?g|webp)$/i.test(lowerName) || (file.type && file.type.startsWith('image/'))) {
+          const ocrLang = state.settings.uiLanguage === 'fi' ? 'fin+eng' : 'eng+fin';
+          const parsedImg = await Ocr.runOcrOnImageFile(file, ocrLang, (pct, msg) => {
+            progressFill.style.width = `${pct}%`;
+            progressText.textContent = `[${i + 1}/${files.length}] ${msg}`;
+          });
+          parsedImg.id = Storage.uid('doc');
+          parsedImg.subject = subjectVal;
+          parsedImg.topics = PdfParser.deriveTopics ? PdfParser.deriveTopics(parsedImg.pages) : [];
+          await Storage.documents.save(parsedImg);
+          state.selectedDocIds.add(parsedImg.id);
+          state.createSelectedDocIds.add(parsedImg.id);
+          added++;
+          continue;
+        }
+
         const parsed = await PdfParser.parseFile(file, (pct, msg) => {
           progressFill.style.width = `${pct}%`;
           progressText.textContent = `[${i + 1}/${files.length}] ${file.name}: ${msg}`;
         });
+        const rawBuf = parsed._rawBuffer;
+        delete parsed._rawBuffer;
+
         parsed.id = Storage.uid('doc');
         parsed.subject = subjectVal;
         await Storage.documents.save(parsed);
+        if (rawBuf) state.rawPdfBuffers.set(parsed.id, rawBuf);
         state.selectedDocIds.add(parsed.id);
         state.createSelectedDocIds.add(parsed.id);
         added++;
@@ -413,6 +476,54 @@
     }
   }
 
+  async function runOcrForDocument(doc, buffer) {
+    const progressWrap = $('upload-progress');
+    const progressFill = $('upload-progress-fill');
+    const progressText = $('upload-progress-text');
+    const ocrBtn = $('btn-preview-run-ocr');
+
+    if (ocrBtn) ocrBtn.disabled = true;
+    if (progressWrap) progressWrap.classList.remove('hidden');
+    showToast(t('ocrRunningToast'), '');
+
+    try {
+      const ocrLang = state.settings.uiLanguage === 'fi' ? 'fin+eng' : 'eng+fin';
+      const result = await Ocr.runOcrOnPdfBuffer(buffer, ocrLang, (pct, msg) => {
+        if (progressFill) progressFill.style.width = `${pct}%`;
+        if (progressText) progressText.textContent = `${doc.name}: ${msg}`;
+      });
+      doc.pages = result.pages;
+      doc.pageCount = result.pageCount;
+      doc.wordCount = result.wordCount;
+      doc.warning = result.warning;
+      doc.topics = PdfParser.deriveTopics ? PdfParser.deriveTopics(result.pages) : [];
+      await Storage.documents.save(doc);
+      await reloadData();
+      renderLibrary();
+      if (state.previewDocId === doc.id) openDocPreview(doc.id);
+      showToast(t('ocrSuccessToast', { words: doc.wordCount }), 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      if (ocrBtn) ocrBtn.disabled = false;
+      if (progressWrap) progressWrap.classList.add('hidden');
+      if (progressFill) progressFill.style.width = '0%';
+    }
+  }
+
+  async function triggerOcrForDocId(docId) {
+    const doc = state.documents.find((d) => d.id === docId);
+    if (!doc) return;
+    const cachedBuf = state.rawPdfBuffers.get(docId);
+    if (cachedBuf) {
+      await runOcrForDocument(doc, cachedBuf);
+      return;
+    }
+    state.ocrTargetDocId = docId;
+    showToast(t('ocrRepickToast'), '');
+    $('ocr-reupload-input').click();
+  }
+
   async function loadSamplePdfs() {
     const samples = SampleData.getSampleDocuments();
     for (const s of samples) {
@@ -435,6 +546,8 @@
     $('modal-doc-title').textContent = doc.name;
     $('modal-doc-meta').textContent = `${doc.pageCount} ${t('pagesWord')} · ${(doc.wordCount || 0).toLocaleString()} ${t('wordsWord')} · ${formatBytes(doc.fileSize)}`;
     $('preview-subject-edit').value = doc.subject || 'General';
+    const ocrBanner = $('preview-ocr-banner');
+    if (ocrBanner) ocrBanner.classList.toggle('hidden', doc.warning !== 'SCANNED_PDF');
 
     const topicsEl = $('preview-topics');
     topicsEl.innerHTML = (doc.topics || []).map((tp) => `<span class="topic-chip">${escapeHtml(tp)}</span>`).join('');
@@ -767,6 +880,7 @@
         </div>
         <div class="inline-actions">
           ${timerHtml}
+          <button class="btn btn-secondary btn-sm" id="btn-arena-share">${escapeHtml(t('shareQuizBtn'))}</button>
           <button class="btn btn-primary btn-sm" id="btn-arena-finish">${escapeHtml(isPractice ? t('finishViewSummary') : t('submitExamBtn'))}</button>
         </div>
       </div>
@@ -969,6 +1083,8 @@
       else finalizeExamAttempt();
     };
     $('btn-arena-finish').addEventListener('click', finishFn);
+    const shareArenaBtn = $('btn-arena-share');
+    if (shareArenaBtn) shareArenaBtn.addEventListener('click', () => openShareModal(exam));
     const lastBtn = $('btn-finish-last');
     if (lastBtn) lastBtn.addEventListener('click', finishFn);
 
@@ -1070,6 +1186,16 @@
     exam.savedState = null;
     await Storage.exams.save(exam);
     await Storage.attempts.save(attempt);
+
+    // Record spaced-repetition weak spots and daily study streak
+    for (const q of questions) {
+      const graded = gradedAnswers[q.id];
+      if (graded) {
+        await Storage.recordQuestionOutcome(q, graded.isCorrect);
+      }
+    }
+    Storage.recordStudyActivity(questions.length);
+
     await reloadData();
 
     state.activeResultsExam = exam;
@@ -1153,6 +1279,7 @@
         <div class="results-actions no-print">
           ${missedQuestions.length > 0 ? `<button class="btn btn-primary" id="btn-retake-missed">${escapeHtml(t('retakeMissed', { n: missedQuestions.length }))}</button>` : ''}
           <button class="btn btn-secondary" id="btn-retake-full">${escapeHtml(t('retakeFull'))}</button>
+          <button class="btn btn-secondary" id="btn-share-results">${escapeHtml(t('shareQuizBtn'))}</button>
           <button class="btn btn-ghost" id="btn-results-new-exam">${escapeHtml(t('createNewExam'))}</button>
         </div>
       </div>
@@ -1250,6 +1377,9 @@
     $('btn-retake-full').addEventListener('click', () => {
       startExamSession(exam);
     });
+
+    const shareResBtn = $('btn-share-results');
+    if (shareResBtn) shareResBtn.addEventListener('click', () => openShareModal(exam));
 
     $('btn-results-new-exam').addEventListener('click', () => switchView('create'));
 
@@ -1447,6 +1577,8 @@
 
     $('btn-fc-learning').addEventListener('click', () => {
       card.mastered = false;
+      Storage.recordStudyActivity(1);
+      updateStreakSidebarPill();
       state.flashcardIdx = (state.flashcardIdx + 1) % deck.length;
       state.flashcardFlipped = false;
       renderFlashcards();
@@ -1454,10 +1586,177 @@
 
     $('btn-fc-mastered').addEventListener('click', () => {
       card.mastered = true;
+      Storage.recordStudyActivity(1);
+      updateStreakSidebarPill();
       state.flashcardIdx = (state.flashcardIdx + 1) % Math.max(1, deck.length);
       state.flashcardFlipped = false;
       renderFlashcards();
     });
+  }
+
+  // ---------- Share Quiz Modal & Hash Loader ----------
+  async function openShareModal(exam) {
+    if (!exam || !exam.questions || !exam.questions.length) return;
+    state.shareExam = exam;
+    $('share-quiz-title').textContent = exam.title || t('sharedBadge');
+    try {
+      const encoded = await Share.encodeExamToHash(exam);
+      $('share-quiz-url').value = encoded.url;
+      $('share-quiz-warn').classList.toggle('hidden', !encoded.tooLong);
+      const nativeBtn = $('btn-native-share');
+      if (nativeBtn) nativeBtn.classList.toggle('hidden', typeof navigator.share !== 'function');
+      openModal('modal-share-quiz');
+    } catch (err) {
+      showToast(err.message || 'Could not generate share link.', 'error');
+    }
+  }
+
+  async function checkSharedQuizHash() {
+    const hash = global.location ? global.location.hash : '';
+    if (!hash || !hash.startsWith('#quiz=')) return false;
+    try {
+      const sharedExam = await Share.decodeHashToExam(hash);
+      if (!sharedExam) return false;
+      await Storage.exams.save(sharedExam);
+      await reloadData();
+      if (global.history && global.history.replaceState) {
+        global.history.replaceState(null, '', global.location.pathname + global.location.search);
+      } else {
+        global.location.hash = '';
+      }
+      startExamSession(sharedExam);
+      switchView('arena');
+      showToast(t('toastSharedQuizLoaded', { title: sharedExam.title }), 'success');
+      return true;
+    } catch (err) {
+      showToast(err.message || 'Could not load shared quiz link.', 'error');
+      return false;
+    }
+  }
+
+  async function startWeakSpotsDrill(dueOnly) {
+    const now = Date.now();
+    const list = dueOnly
+      ? state.weakSpots.filter((w) => (w.nextReviewAt || 0) <= now)
+      : state.weakSpots;
+    const pool = list.length ? list : state.weakSpots;
+    if (!pool.length) return;
+
+    const questions = pool
+      .slice()
+      .sort((a, b) => (b.wrongCount || 0) - (a.wrongCount || 0))
+      .slice(0, 20)
+      .map((w) => Object.assign({}, w.question));
+
+    const drillExam = {
+      id: Storage.uid('exm'),
+      title: t('weakDrillTitle'),
+      mode: 'practice',
+      engine: 'local',
+      sourceDocIds: [],
+      sourceDocNames: Array.from(new Set(questions.map((q) => q.sourceDocName || 'Study Notes'))),
+      config: { count: questions.length, difficulty: 'mixed', types: ['mcq', 'tf', 'fill', 'short'], timeLimitMin: 0 },
+      questions,
+      createdAt: Date.now(),
+      status: 'in_progress',
+      savedState: null
+    };
+
+    await Storage.exams.save(drillExam);
+    await reloadData();
+    startExamSession(drillExam);
+    switchView('arena');
+    showToast(t('toastWeakDrilled', { n: questions.length }), 'success');
+  }
+
+  function renderStreakAndWeakPanels() {
+    const streakPanel = $('streak-panel');
+    const weakPanel = $('weak-spots-panel');
+    const isFi = I18n.getLanguage() === 'fi';
+    const weekdays = isFi ? ['Su', 'Ma', 'Ti', 'Ke', 'To', 'Pe', 'La'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    if (streakPanel) {
+      const stats = Storage.getStudyStreakStats(state.settings.dailyGoal);
+      const pct = Math.min(100, Math.round((stats.todayCount / Math.max(1, stats.dailyGoal)) * 100));
+      const maxBar = Math.max(stats.dailyGoal, ...stats.last7Days.map((d) => d.count), 1);
+
+      streakPanel.innerHTML = `
+        <div class="streak-header">
+          <h2>🔥 ${escapeHtml(t('streakPanelTitle'))}</h2>
+          <div class="inline-actions">
+            <label for="select-daily-goal" style="font-size:0.8rem;color:var(--text-subtle);">${escapeHtml(t('dailyGoalLabel'))}</label>
+            <select id="select-daily-goal" class="input-compact" style="min-width:105px;padding:4px 8px;">
+              ${[10, 20, 30, 50].map((g) => `<option value="${g}" ${stats.dailyGoal === g ? 'selected' : ''}>${escapeHtml(t('goalQuestionsPerDay', { n: g }))}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="streak-metrics">
+          <div class="mini-stat"><div class="mini-stat-label">${escapeHtml(t('streakCurrent'))}</div><div class="mini-stat-val">${stats.currentStreak} ${escapeHtml(t('streakDaysUnit'))}</div></div>
+          <div class="mini-stat"><div class="mini-stat-label">${escapeHtml(t('streakBest'))}</div><div class="mini-stat-val">${stats.bestStreak} ${escapeHtml(t('streakDaysUnit'))}</div></div>
+          <div class="mini-stat"><div class="mini-stat-label">${escapeHtml(t('streakToday'))}</div><div class="mini-stat-val">${stats.todayCount} / ${stats.dailyGoal}</div></div>
+        </div>
+        <div class="progress-bar-track"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
+        <div class="streak-days-grid">
+          ${stats.last7Days.map((d) => {
+            const hPct = Math.round((d.count / maxBar) * 100);
+            return `
+              <div class="streak-day-col ${d.metGoal ? 'met' : ''}" title="${escapeHtml(d.dateKey)}: ${d.count}">
+                <div class="streak-day-track"><div class="streak-day-fill" style="height:${d.count > 0 ? Math.max(12, hPct) : 0}%"></div></div>
+                <div class="streak-day-label">${weekdays[d.weekdayIdx]}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      const goalSel = $('select-daily-goal');
+      if (goalSel) {
+        goalSel.addEventListener('change', () => {
+          state.settings = Storage.saveSettings({ dailyGoal: parseInt(goalSel.value, 10) || 20 });
+          updateStreakSidebarPill();
+          renderStreakAndWeakPanels();
+        });
+      }
+    }
+
+    if (weakPanel) {
+      const now = Date.now();
+      const due = state.weakSpots.filter((w) => (w.nextReviewAt || 0) <= now);
+      const byDoc = {};
+      for (const w of state.weakSpots) {
+        const k = w.sourceDocName || 'Study Notes';
+        byDoc[k] = (byDoc[k] || 0) + 1;
+      }
+      const docRows = Object.entries(byDoc)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([name, cnt]) => `<div class="weak-doc-row"><span>${escapeHtml(name)}</span><strong>${cnt}</strong></div>`)
+        .join('');
+
+      weakPanel.innerHTML = `
+        <div class="weak-header">
+          <h2>🎯 ${escapeHtml(t('weakPanelTitle'))}</h2>
+          ${state.weakSpots.length ? `<button type="button" class="btn btn-ghost btn-xs" id="btn-reset-weak">${escapeHtml(t('resetWeakBtn'))}</button>` : ''}
+        </div>
+        <div class="subtitle" style="margin-bottom:10px;">${escapeHtml(t('weakDueSummary', { due: due.length, total: state.weakSpots.length }))}</div>
+        ${state.weakSpots.length
+          ? `<div class="weak-docs-list">${docRows}</div>
+             <button type="button" class="btn btn-primary btn-sm" id="btn-drill-weak">${escapeHtml(t('drillWeakBtn', { n: due.length || state.weakSpots.length }))}</button>`
+          : `<p class="helper-text" style="margin:0;">${escapeHtml(t('weakEmptyText'))}</p>`}
+      `;
+
+      const drillBtn = $('btn-drill-weak');
+      if (drillBtn) drillBtn.addEventListener('click', () => startWeakSpotsDrill(due.length > 0));
+      const resetBtn = $('btn-reset-weak');
+      if (resetBtn) {
+        resetBtn.addEventListener('click', async () => {
+          await Storage.weakSpots.clear();
+          await reloadData();
+          renderStreakAndWeakPanels();
+          showToast(t('toastWeakCleared'), 'success');
+        });
+      }
+    }
   }
 
   // ---------- History & Stats View ----------
@@ -1474,6 +1773,8 @@
     } else {
       $('stat-avg-score').textContent = '—';
     }
+
+    renderStreakAndWeakPanels();
 
     const list = $('history-list');
     const inProgress = state.exams.filter((e) => e.status === 'in_progress' && e.savedState);
@@ -1509,6 +1810,7 @@
           <div class="inline-actions">
             <span class="history-score-pill ${cls}">${att.scorePct}% (${computeGradeLetter(att.scorePct)})</span>
             <button class="btn btn-secondary btn-sm btn-view-attempt" data-att-id="${escapeHtml(att.id)}">${escapeHtml(t('reviewBtn'))}</button>
+            <button class="btn btn-ghost btn-sm btn-share-history" data-exam-id="${escapeHtml(att.examId)}">${escapeHtml(t('shareQuizBtn'))}</button>
             <button class="btn btn-ghost btn-sm btn-retake-exam" data-exam-id="${escapeHtml(att.examId)}">${escapeHtml(t('retakeBtn'))}</button>
           </div>
         </div>
@@ -1549,6 +1851,13 @@
         switchView('arena');
         renderArenaVisibility();
         renderResultsView();
+      });
+    });
+
+    list.querySelectorAll('.btn-share-history').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ex = state.exams.find((e) => e.id === btn.dataset.examId);
+        if (ex) openShareModal(ex);
       });
     });
 
@@ -1656,6 +1965,64 @@
     $('btn-create-load-samples').addEventListener('click', loadSamplePdfs);
     $('btn-go-upload').addEventListener('click', () => switchView('library'));
     $('btn-arena-go-create').addEventListener('click', () => switchView('create'));
+
+    $('btn-import-shared-quiz').addEventListener('click', () => $('shared-quiz-file-input').click());
+    $('shared-quiz-file-input').addEventListener('change', (e) => {
+      handleFileUploads(e.target.files);
+      e.target.value = '';
+    });
+
+    $('btn-preview-run-ocr').addEventListener('click', () => {
+      if (state.previewDocId) triggerOcrForDocId(state.previewDocId);
+    });
+    $('ocr-reupload-input').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file || !state.ocrTargetDocId) return;
+      const doc = state.documents.find((d) => d.id === state.ocrTargetDocId);
+      state.ocrTargetDocId = null;
+      if (!doc) return;
+      const buf = await file.arrayBuffer();
+      state.rawPdfBuffers.set(doc.id, buf);
+      await runOcrForDocument(doc, buf);
+    });
+
+    $('btn-copy-share-url').addEventListener('click', async () => {
+      const inp = $('share-quiz-url');
+      if (!inp) return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(inp.value);
+        } else {
+          inp.select();
+          document.execCommand('copy');
+        }
+        showToast(t('toastLinkCopied'), 'success');
+      } catch (_err) {
+        inp.select();
+        document.execCommand('copy');
+        showToast(t('toastLinkCopied'), 'success');
+      }
+    });
+
+    $('btn-native-share').addEventListener('click', async () => {
+      if (!navigator.share || !state.shareExam) return;
+      try {
+        await navigator.share({
+          title: state.shareExam.title,
+          text: state.shareExam.title,
+          url: $('share-quiz-url').value
+        });
+      } catch (_err) {
+        // User cancelled share sheet
+      }
+    });
+
+    $('btn-download-quiz-file').addEventListener('click', () => {
+      if (state.shareExam) Share.exportExamFile(state.shareExam);
+    });
+
+    global.addEventListener('hashchange', checkSharedQuizHash);
 
     $('btn-create-from-selected').addEventListener('click', () => {
       state.createSelectedDocIds = new Set(state.selectedDocIds);
@@ -2040,7 +2407,8 @@
     wireEvents();
     setupPwaFeatures();
     await reloadData();
-    renderLibrary();
+    const openedShared = await checkSharedQuizHash();
+    if (!openedShared) renderLibrary();
   }
 
   document.addEventListener('DOMContentLoaded', init);

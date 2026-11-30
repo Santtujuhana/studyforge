@@ -359,7 +359,8 @@
           subject: doc.subject || 'General',
           pageNum: page.pageNum,
           section: (page.headings && page.headings[0]) || '',
-          text: page.text
+          text: page.text,
+          tables: Array.isArray(page.tables) ? page.tables : null
         });
       }
     }
@@ -420,11 +421,174 @@
     }
 
     facts.sort((a, b) => b.importance - a.importance);
+    const tableFacts = extractTableFacts(pageRecords);
     return {
       definitions,
       facts,
+      tableFacts,
       termPool: Array.from(termPool),
       pageRecords
+    };
+  }
+
+  function extractTableFacts(pageRecords) {
+    const parser = StudyForge.PdfParser;
+    const tableFacts = [];
+
+    for (const rec of pageRecords) {
+      const tables = rec.tables || (parser && parser.extractTablesFromText ? parser.extractTablesFromText(rec.text) : []);
+      if (!tables || !tables.length) continue;
+      const meta = {
+        docId: rec.docId,
+        docName: rec.docName,
+        subject: rec.subject,
+        pageNum: rec.pageNum,
+        section: rec.section
+      };
+
+      for (const tbl of tables) {
+        if (!tbl.headers || tbl.headers.length < 2 || !tbl.rows || tbl.rows.length < 2) continue;
+        const rowKeys = tbl.rows.map((r) => (r[0] || '').trim()).filter(Boolean);
+        const uniqueRowKeys = Array.from(new Set(rowKeys));
+        if (uniqueRowKeys.length < 2) continue;
+
+        for (let r = 0; r < tbl.rows.length; r++) {
+          const row = tbl.rows[r];
+          const rowKey = (row[0] || '').trim();
+          if (!rowKey || rowKey.length < 2 || rowKey.length > 75) continue;
+
+          for (let c = 1; c < tbl.headers.length; c++) {
+            const header = (tbl.headers[c] || '').trim();
+            const value = (row[c] || '').trim();
+            if (!header || !value || value.length < 2 || value.length > 170) continue;
+
+            const colValues = tbl.rows
+              .map((otherRow) => (otherRow[c] || '').trim())
+              .filter((v) => v && v.toLowerCase() !== value.toLowerCase());
+
+            tableFacts.push({
+              kind: 'table',
+              rowKey,
+              header,
+              value: capitalizeFirst(value),
+              colValues: Array.from(new Set(colValues)).map(capitalizeFirst),
+              rowKeys: uniqueRowKeys,
+              meta
+            });
+          }
+        }
+      }
+    }
+    return shuffle(tableFacts);
+  }
+
+  function buildMcqFromTable(tFact, termPool, difficulty, lang) {
+    const isFi = lang === 'fi';
+    const askValue = tFact.colValues.length >= 2 && Math.random() < 0.6;
+
+    if (askValue) {
+      let distractors = pickDistractors(tFact.value, tFact.colValues, 3, false);
+      if (distractors.length < 3) {
+        const extra = pickDistractors(tFact.value, termPool, 3 - distractors.length, true);
+        distractors = distractors.concat(extra);
+      }
+      if (distractors.length < 3) return null;
+      const options = shuffle([tFact.value].concat(distractors.slice(0, 3)));
+      return {
+        type: 'mcq',
+        difficulty,
+        language: lang,
+        prompt: isFi
+          ? `Mikä on taulukon mukaan kohteen "${tFact.rowKey}" ${tFact.header.toLowerCase()}?`
+          : `According to the comparison table, what is the ${tFact.header} for "${tFact.rowKey}"?`,
+        options,
+        correctAnswer: tFact.value,
+        explanation: `${tFact.rowKey} — ${tFact.header}: ${tFact.value}`,
+        hint: isFi
+          ? `Tarkista taulukon sarake "${tFact.header}".`
+          : `Check the "${tFact.header}" column for ${tFact.rowKey}.`,
+        sourceDocName: tFact.meta.docName,
+        sourcePage: tFact.meta.pageNum,
+        sourceSection: tFact.meta.section,
+        sourceExcerpt: `${tFact.rowKey} | ${tFact.header}: ${tFact.value}`
+      };
+    }
+
+    let distractors = pickDistractors(tFact.rowKey, tFact.rowKeys, 3, false);
+    if (distractors.length < 3) {
+      const extra = pickDistractors(tFact.rowKey, termPool, 3 - distractors.length, true);
+      distractors = distractors.concat(extra);
+    }
+    if (distractors.length < 3) return null;
+    const options = shuffle([tFact.rowKey].concat(distractors.slice(0, 3)));
+    return {
+      type: 'mcq',
+      difficulty,
+      language: lang,
+      prompt: isFi
+        ? `Mikä taulukon vaihtoehdoista vastaa kuvausta (${tFact.header})?\n"${tFact.value}"`
+        : `Which item in the table matches this ${tFact.header}?\n"${tFact.value}"`,
+      options,
+      correctAnswer: tFact.rowKey,
+      explanation: `${tFact.rowKey} — ${tFact.header}: ${tFact.value}`,
+      hint: isFi
+        ? `Alkaa kirjaimella "${tFact.rowKey.charAt(0).toUpperCase()}".`
+        : `Starts with "${tFact.rowKey.charAt(0).toUpperCase()}".`,
+      sourceDocName: tFact.meta.docName,
+      sourcePage: tFact.meta.pageNum,
+      sourceSection: tFact.meta.section,
+      sourceExcerpt: `${tFact.rowKey} | ${tFact.header}: ${tFact.value}`
+    };
+  }
+
+  function buildTrueFalseFromTable(tFact, difficulty, lang) {
+    const isFi = lang === 'fi';
+    const tfOptions = isFi ? ['Totta', 'Tarua'] : ['True', 'False'];
+    const makeFalse = tFact.colValues.length >= 1 && Math.random() < 0.5;
+
+    if (!makeFalse) {
+      return {
+        type: 'tf',
+        difficulty,
+        language: lang,
+        prompt: isFi
+          ? `Totta vai tarua (taulukosta): Kohteen ${tFact.rowKey} ${tFact.header.toLowerCase()} on "${tFact.value}".`
+          : `True or False (from table): For ${tFact.rowKey}, ${tFact.header} is "${tFact.value}".`,
+        options: tfOptions,
+        correctAnswer: tfOptions[0],
+        explanation: isFi
+          ? `Totta — taulukossa (${tFact.meta.docName}, sivu ${tFact.meta.pageNum}): ${tFact.rowKey} → ${tFact.value}.`
+          : `True — from table in ${tFact.meta.docName} (Page ${tFact.meta.pageNum}): ${tFact.rowKey} → ${tFact.value}.`,
+        hint: isFi
+          ? `Vertaa kohteen ${tFact.rowKey} tietoja sarakkeessa ${tFact.header}.`
+          : `Check ${tFact.rowKey} under the "${tFact.header}" column.`,
+        sourceDocName: tFact.meta.docName,
+        sourcePage: tFact.meta.pageNum,
+        sourceSection: tFact.meta.section,
+        sourceExcerpt: `${tFact.rowKey} | ${tFact.header}: ${tFact.value}`
+      };
+    }
+
+    const wrongVal = tFact.colValues[Math.floor(Math.random() * tFact.colValues.length)];
+    return {
+      type: 'tf',
+      difficulty,
+      language: lang,
+      prompt: isFi
+        ? `Totta vai tarua (taulukosta): Kohteen ${tFact.rowKey} ${tFact.header.toLowerCase()} on "${wrongVal}".`
+        : `True or False (from table): For ${tFact.rowKey}, ${tFact.header} is "${wrongVal}".`,
+      options: tfOptions,
+      correctAnswer: tfOptions[1],
+      explanation: isFi
+        ? `Tarua. Kohteen ${tFact.rowKey} oikea ${tFact.header.toLowerCase()} on "${tFact.value}".`
+        : `False. For ${tFact.rowKey}, the accurate ${tFact.header} is "${tFact.value}".`,
+      hint: isFi
+        ? `Tarkista taulukon rivi "${tFact.rowKey}".`
+        : `Look closely at the row for "${tFact.rowKey}".`,
+      sourceDocName: tFact.meta.docName,
+      sourcePage: tFact.meta.pageNum,
+      sourceSection: tFact.meta.section,
+      sourceExcerpt: `${tFact.rowKey} | ${tFact.header}: ${tFact.value}`
     };
   }
 
@@ -731,10 +895,10 @@
     const pageFilters = opts.pageFilters || {};
 
     const extracted = extractFactCandidates(docs, pageFilters);
-    const { definitions, facts, termPool, pageRecords } = extracted;
+    const { definitions, facts, tableFacts, termPool, pageRecords } = extracted;
     const lang = resolveLanguage(opts, pageRecords);
 
-    if (!facts.length && !definitions.length) {
+    if (!facts.length && !definitions.length && !tableFacts.length) {
       throw new Error(lang === 'fi'
         ? 'Valituista PDF-sivuista ei löytynyt riittävästi luettavia virkkeitä. Kokeile valita lisää sivuja.'
         : 'Could not extract enough readable sentences from the selected PDF(s). Try selecting more pages or uploading a text-based PDF.');
@@ -750,11 +914,13 @@
     }
 
     const orderedDefs = shuffle(definitions);
+    const orderedTables = tableFacts.slice();
     const questions = [];
     const usedSentences = new Set();
     let typeIdx = 0;
     let defCursor = 0;
     let factCursor = 0;
+    let tableCursor = 0;
 
     const maxAttempts = Math.max(80, count * 6);
     let attempts = 0;
@@ -771,7 +937,16 @@
       let q = null;
 
       if (targetType === 'mcq') {
-        if (defCursor < orderedDefs.length) {
+        const tryTableFirst = tableCursor < orderedTables.length && (questions.length % 2 === 1 || (defCursor >= orderedDefs.length && !orderedFacts.length));
+        if (tryTableFirst) {
+          const tf = orderedTables[tableCursor++];
+          const key = `tbl:${tf.rowKey}|${tf.header}`;
+          if (!usedSentences.has(key)) {
+            q = buildMcqFromTable(tf, termPool, qDiff, lang);
+            if (q) usedSentences.add(key);
+          }
+        }
+        if (!q && defCursor < orderedDefs.length) {
           const def = orderedDefs[defCursor++];
           if (!usedSentences.has(def.sentence)) {
             q = buildMcqFromDefinition(def, orderedDefs, termPool, qDiff, lang);
@@ -785,14 +960,31 @@
             if (q) usedSentences.add(fact.sentence);
           }
         }
-      } else if (targetType === 'tf') {
-        const fact = orderedFacts[factCursor % orderedFacts.length];
-        factCursor++;
-        if (fact && !usedSentences.has(fact.sentence)) {
-          q = buildTrueFalse(fact, termPool, qDiff, lang);
-          if (q) usedSentences.add(fact.sentence);
+        if (!q && tableCursor < orderedTables.length) {
+          const tf = orderedTables[tableCursor++];
+          const key = `tbl:${tf.rowKey}|${tf.header}`;
+          if (!usedSentences.has(key)) {
+            q = buildMcqFromTable(tf, termPool, qDiff, lang);
+            if (q) usedSentences.add(key);
+          }
         }
-      } else if (targetType === 'fill') {
+      } else if (targetType === 'tf') {
+        if (tableCursor < orderedTables.length && (questions.length % 3 === 1 || !orderedFacts.length)) {
+          const tf = orderedTables[tableCursor++];
+          const key = `tbl:${tf.rowKey}|${tf.header}`;
+          if (!usedSentences.has(key)) {
+            q = buildTrueFalseFromTable(tf, qDiff, lang);
+            if (q) usedSentences.add(key);
+          }
+        } else if (orderedFacts.length) {
+          const fact = orderedFacts[factCursor % orderedFacts.length];
+          factCursor++;
+          if (fact && !usedSentences.has(fact.sentence)) {
+            q = buildTrueFalse(fact, termPool, qDiff, lang);
+            if (q) usedSentences.add(fact.sentence);
+          }
+        }
+      } else if (targetType === 'fill' && orderedFacts.length) {
         const fact = orderedFacts[factCursor % orderedFacts.length];
         factCursor++;
         if (fact && !usedSentences.has(fact.sentence)) {
@@ -806,7 +998,7 @@
             q = buildShortAnswer({ sentence: def.sentence, keyTerm: def.term, meta: def.meta }, def, qDiff, lang);
             if (q) usedSentences.add(def.sentence);
           }
-        } else {
+        } else if (orderedFacts.length) {
           const fact = orderedFacts[factCursor % orderedFacts.length];
           factCursor++;
           if (fact && !usedSentences.has(fact.sentence)) {
@@ -817,12 +1009,21 @@
       }
 
       if (!q && attempts > count * 2) {
-        const fallbackFact = orderedFacts[attempts % orderedFacts.length];
-        if (fallbackFact && !usedSentences.has(fallbackFact.sentence)) {
-          q = types.includes('tf')
-            ? buildTrueFalse(fallbackFact, termPool, qDiff, lang)
-            : (buildFillBlank(fallbackFact, qDiff, lang) || buildTrueFalse(fallbackFact, termPool, qDiff, lang));
-          if (q) usedSentences.add(fallbackFact.sentence);
+        if (tableCursor < orderedTables.length) {
+          const tf = orderedTables[tableCursor++];
+          const key = `tbl:${tf.rowKey}|${tf.header}`;
+          if (!usedSentences.has(key)) {
+            q = buildTrueFalseFromTable(tf, qDiff, lang);
+            if (q) usedSentences.add(key);
+          }
+        } else if (orderedFacts.length) {
+          const fallbackFact = orderedFacts[attempts % orderedFacts.length];
+          if (fallbackFact && !usedSentences.has(fallbackFact.sentence)) {
+            q = types.includes('tf')
+              ? buildTrueFalse(fallbackFact, termPool, qDiff, lang)
+              : (buildFillBlank(fallbackFact, qDiff, lang) || buildTrueFalse(fallbackFact, termPool, qDiff, lang));
+            if (q) usedSentences.add(fallbackFact.sentence);
+          }
         }
       }
 
@@ -861,6 +1062,21 @@
         back: def.definition,
         sourceDocName: def.meta.docName,
         sourcePage: def.meta.pageNum,
+        mastered: false
+      });
+    }
+
+    for (const tf of extracted.tableFacts || []) {
+      if (cards.length >= count) break;
+      const front = `${tf.rowKey} — ${tf.header}`;
+      if (seenFront.has(front.toLowerCase())) continue;
+      seenFront.add(front.toLowerCase());
+      cards.push({
+        id: `fc_${cards.length + 1}`,
+        front,
+        back: tf.value,
+        sourceDocName: tf.meta.docName,
+        sourcePage: tf.meta.pageNum,
         mastered: false
       });
     }
