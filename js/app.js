@@ -116,6 +116,20 @@
     }, 3600);
   }
 
+  function trackEvent(eventName, title) {
+    try {
+      const host = (global.location && global.location.hostname) || '';
+      if (!host || host === 'localhost' || host === '127.0.0.1') return;
+      if (global.goatcounter && typeof global.goatcounter.count === 'function') {
+        global.goatcounter.count({
+          path: `event/${eventName}`,
+          title: title || eventName,
+          event: true
+        });
+      }
+    } catch (_err) {}
+  }
+
   function formatBytes(bytes) {
     if (!bytes) return '0 KB';
     if (bytes < 1024) return `${bytes} B`;
@@ -427,6 +441,7 @@
     await reloadData();
     startExamSession(cramExam);
     switchView('arena');
+    trackEvent('started-cram', 'Started Daily Cram');
   }
 
   function renderStudyReminderBanner(readinessItems) {
@@ -830,6 +845,7 @@
       renderLibrary();
       suggestExamTitle();
       showToast(`${added} PDF / file added!`, 'success');
+      trackEvent('upload-material', 'Uploaded Study Material');
     }
   }
 
@@ -1075,6 +1091,7 @@
         const sheet = StudyTools.buildCheatSheet(selectedDocs, pageFilters, chosenLanguage);
         startCheatSheetSession(title, sheet);
         switchView('arena');
+        trackEvent('mode-cheatsheet', 'Started cheatsheet');
         return;
       }
 
@@ -1082,6 +1099,7 @@
         const built = StudyTools.buildMatchPairs(selectedDocs, state.questionCount, pageFilters, chosenLanguage);
         startMatchSession(title, built.pairs, selectedDocs.map((d) => d.id).join(','));
         switchView('arena');
+        trackEvent('mode-match', 'Started match');
         return;
       }
 
@@ -1111,6 +1129,7 @@
         startExamSession(formulaExam);
         switchView('arena');
         showToast(`${questions.length} questions ready!`, 'success');
+        trackEvent('mode-formula', 'Started formula');
         return;
       }
 
@@ -1123,6 +1142,7 @@
         startFlashcardsSession(title, cards);
         switchView('arena');
         showToast(`${cards.length} flashcards!`, 'success');
+        trackEvent('mode-flashcards', 'Started flashcards');
         return;
       }
 
@@ -1166,6 +1186,7 @@
       startExamSession(exam);
       switchView('arena');
       showToast(`${questions.length} questions ready!`, 'success');
+      trackEvent(`mode-${state.mode}`, `Started ${state.mode}`);
     } catch (err) {
       showToast(err.message || 'Could not generate test.', 'error');
     } finally {
@@ -1731,6 +1752,7 @@
     renderArenaVisibility();
     renderResultsView();
     if (Polish) Polish.playSound('complete', state.settings.soundEnabled);
+    trackEvent('completed-test', 'Completed Quiz/Exam');
   }
 
   // ---------- Results & Review View ----------
@@ -1946,6 +1968,7 @@
           ]
         });
         showToast(t('toastScoreCardSaved'), 'success');
+        trackEvent('exported-score-card', 'Exported Score Card PNG');
       });
     }
 
@@ -2447,6 +2470,7 @@
             ]
           });
           showToast(t('toastScoreCardSaved'), 'success');
+          trackEvent('exported-score-card', 'Exported Score Card PNG');
         });
       }
       $('btn-match-create').addEventListener('click', () => switchView('create'));
@@ -2717,6 +2741,7 @@
       const nativeBtn = $('btn-native-share');
       if (nativeBtn) nativeBtn.classList.toggle('hidden', typeof navigator.share !== 'function');
       openModal('modal-share-quiz');
+      trackEvent('shared-quiz', 'Shared Quiz / QR');
       await refreshShareLinkAndQr();
     } catch (err) {
       showToast(err.message || 'Could not generate share link.', 'error');
@@ -2916,6 +2941,7 @@
       startExamSession(sharedExam);
       switchView('arena');
       showToast(t('toastSharedQuizLoaded', { title: sharedExam.title }), 'success');
+      trackEvent('opened-shared-quiz', 'Opened Shared Quiz Link');
       return true;
     } catch (err) {
       showToast(err.message || 'Could not load shared quiz link.', 'error');
@@ -3881,6 +3907,7 @@
         closeAllModals();
         renderOcclusionDecksSection();
         showToast(t('toastOccSaved'), 'success');
+        trackEvent('saved-occlusion', 'Saved Diagram Occlusion');
       });
     }
 
