@@ -12,8 +12,13 @@
     'each', 'both', 'between', 'through', 'during', 'under', 'over', 'within', 'without', 'because', 'however',
     'therefore', 'although', 'since', 'many', 'much', 'used', 'using', 'make', 'made', 'called', 'known',
     // Finnish
-    'olla', 'että', 'joka', 'jotka', 'mutta', 'sekä', 'myös', 'kuin', 'koska', 'vaikka', 'kun', 'niin', 'tämä',
-    'nämä', 'tuo', 'nuo', 'hän', 'heidän', 'meidän', 'teidän', 'sillä', 'jossa', 'josta', 'johon', 'kanssa',
+    'olla', 'ole', 'ovat', 'oli', 'olisi', 'että', 'joka', 'jotka', 'mutta', 'sekä', 'myös', 'kuin', 'koska',
+    'vaikka', 'kun', 'niin', 'tämä', 'nämä', 'tuo', 'nuo', 'hän', 'heidän', 'meidän', 'teidän', 'sillä',
+    'jossa', 'josta', 'johon', 'kanssa', 'voidaan', 'voi', 'kuten', 'esimerkiksi', 'avulla', 'kautta',
+    'mukaan', 'lisäksi', 'kuitenkin', 'jolloin', 'jonka', 'joiden', 'joissa', 'näin', 'tällöin', 'siten',
+    'yleensä', 'usein', 'hyvin', 'paljon', 'erittäin', 'tämän', 'tässä', 'tästä', 'siitä', 'siinä',
+    'niiden', 'niitä', 'kaikki', 'monet', 'toinen', 'ensimmäinen', 'uusi', 'suuri', 'pieni', 'siksi',
+    'jotta', 'ennen', 'jälkeen', 'aikana', 'välillä', 'lisää', 'enemmän', 'vähemmän', 'mikä', 'mitä',
     // Swedish
     'och', 'att', 'det', 'som', 'för', 'med', 'till', 'den', 'har', 'inte', 'var', 'från', 'eller', 'men',
     'också', 'efter', 'under', 'genom', 'mellan', 'när', 'där', 'vilket', 'dessa', 'denna', 'detta',
@@ -23,27 +28,61 @@
     'los', 'las', 'una', 'con', 'por', 'para', 'como', 'pero', 'más', 'entre', 'sobre', 'está', 'son'
   ]);
 
-  const POLARITY_SWAPS = [
-    [/\bincreases\b/i, 'decreases'],
-    [/\bdecreases\b/i, 'increases'],
-    [/\bincrease\b/i, 'decrease'],
-    [/\bdecrease\b/i, 'increase'],
-    [/\balways\b/i, 'never'],
-    [/\bnever\b/i, 'always'],
-    [/\brequires\b/i, 'does not require'],
-    [/\brequired\b/i, 'not required'],
-    [/\bproduces\b/i, 'consumes'],
-    [/\bconsumes\b/i, 'produces'],
-    [/\bhigher\b/i, 'lower'],
-    [/\blower\b/i, 'higher'],
-    [/\blarger\b/i, 'smaller'],
-    [/\bsmaller\b/i, 'larger'],
-    [/\bfaster\b/i, 'slower'],
-    [/\bslower\b/i, 'faster'],
-    [/\bprevents\b/i, 'causes'],
-    [/\bis not\b/i, 'is'],
-    [/\bare not\b/i, 'are'],
-    [/\bcannot\b/i, 'can']
+  const FI_DETECT_WORDS = new Set([
+    'on', 'ja', 'että', 'joka', 'jotka', 'myös', 'sekä', 'mutta', 'voidaan', 'tarkoittaa',
+    'kanssa', 'avulla', 'kuten', 'jossa', 'tämä', 'nämä', 'koska', 'jolloin', 'jonka',
+    'ovat', 'oli', 'kuitenkin', 'lisäksi', 'esimerkiksi', 'mikä', 'siten', 'yleensä'
+  ]);
+
+  const EN_DETECT_WORDS = new Set([
+    'the', 'and', 'with', 'that', 'from', 'which', 'this', 'for', 'are', 'into', 'used',
+    'between', 'through', 'during', 'because', 'however', 'such', 'other', 'their'
+  ]);
+
+  const POLARITY_SWAPS_EN = [
+    ['increases', 'decreases'],
+    ['decreases', 'increases'],
+    ['increase', 'decrease'],
+    ['decrease', 'increase'],
+    ['always', 'never'],
+    ['never', 'always'],
+    ['requires', 'does not require'],
+    ['required', 'not required'],
+    ['produces', 'consumes'],
+    ['consumes', 'produces'],
+    ['higher', 'lower'],
+    ['lower', 'higher'],
+    ['larger', 'smaller'],
+    ['smaller', 'larger'],
+    ['faster', 'slower'],
+    ['slower', 'faster'],
+    ['prevents', 'causes'],
+    ['is not', 'is'],
+    ['are not', 'are'],
+    ['cannot', 'can']
+  ];
+
+  const POLARITY_SWAPS_FI = [
+    ['kasvaa', 'pienenee'],
+    ['pienenee', 'kasvaa'],
+    ['lisää', 'vähentää'],
+    ['vähentää', 'lisää'],
+    ['nostaa', 'laskee'],
+    ['laskee', 'nostaa'],
+    ['aina', 'ei koskaan'],
+    ['ei koskaan', 'aina'],
+    ['vaatii', 'ei vaadi'],
+    ['parantaa', 'heikentää'],
+    ['heikentää', 'parantaa'],
+    ['nopeampi', 'hitaampi'],
+    ['hitaampi', 'nopeampi'],
+    ['suurempi', 'pienempi'],
+    ['pienempi', 'suurempi'],
+    ['korkeampi', 'matalampi'],
+    ['matalampi', 'korkeampi'],
+    ['estää', 'aiheuttaa'],
+    ['ei ole', 'on'],
+    ['voidaan', 'ei voida']
   ];
 
   function shuffle(arr) {
@@ -57,8 +96,57 @@
     return copy;
   }
 
+  function escapeRegExp(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function makeWordRegex(term, flags) {
+    const f = (flags || '').includes('u') ? flags : `${flags || ''}u`;
+    return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(term)}(?![\\p{L}\\p{N}])`, f);
+  }
+
+  function capitalizeFirst(s) {
+    if (!s) return '';
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  function isAcronymOrFormula(word) {
+    if (!word) return false;
+    const letters = word.replace(/[^\p{L}]/gu, '');
+    if (letters.length >= 2 && letters === letters.toUpperCase()) return true;
+    if (/[0-9\-/]/.test(word) && /[\p{Lu}]/u.test(word)) return true;
+    return false;
+  }
+
+  function matchCasing(candidate, template) {
+    if (!candidate) return '';
+    if (!template) return candidate;
+    if (isAcronymOrFormula(candidate)) return candidate;
+    // If candidate is a multi-word proper phrase where words are capitalized, preserve it
+    if (/\s/.test(candidate) && /^[\p{Lu}][\p{Ll}]+(?:\s+[\p{Lu}][\p{Ll}]+)+$/u.test(candidate)) {
+      return candidate;
+    }
+    if (/^\p{Lu}/u.test(template)) {
+      return capitalizeFirst(candidate);
+    }
+    return candidate.charAt(0).toLowerCase() + candidate.slice(1);
+  }
+
   function tokenizeWords(text) {
     return (text || '').match(/[\p{L}\p{N}]+(?:[-'][\p{L}\p{N}]+)*/gu) || [];
+  }
+
+  function hasBalancedParens(s) {
+    let paren = 0;
+    let bracket = 0;
+    for (const ch of s) {
+      if (ch === '(') paren++;
+      else if (ch === ')') paren--;
+      else if (ch === '[') bracket++;
+      else if (ch === ']') bracket--;
+      if (paren < 0 || bracket < 0) return false;
+    }
+    return paren === 0 && bracket === 0;
   }
 
   function isUsefulSentence(s) {
@@ -66,7 +154,13 @@
     const len = s.length;
     if (len < 38 || len > 360) return false;
     if (/\.{4,}|_{4,}|={4,}/.test(s)) return false;
+    if (s.includes('|')) return false;
     if (/^https?:\/\//i.test(s)) return false;
+    // Reject lowercase continuation fragments or stray symbol starts
+    if (!/^[\p{Lu}\d]/u.test(s)) return false;
+    if (!hasBalancedParens(s)) return false;
+    const semicolons = (s.match(/;/g) || []).length;
+    if (semicolons > 3) return false;
     const words = s.split(/\s+/).filter(Boolean);
     if (words.length < 6 || words.length > 58) return false;
     const digitsRatio = (s.replace(/[^\d]/g, '').length) / len;
@@ -77,20 +171,49 @@
 
   function splitIntoSentences(text) {
     if (!text) return [];
-    // Protect common abbreviations and decimals before splitting
+    // Protect common English & Finnish abbreviations, decimals, and file extensions
     let protectedText = text
-      .replace(/\b(e\.g|i\.e|vs|etc|Dr|Mr|Ms|Prof|Fig|Eq|St|No|approx)\./gi, '$1<DOT>')
-      .replace(/(\d)\.(\d)/g, '$1<DOT>$2');
+      .replace(/(?<![\p{L}\p{N}])(e\.g|i\.e|vs|etc|Dr|Mr|Ms|Prof|Fig|Eq|St|No|approx|min|max|esim|mm|jne|ks|ym|ns|ts|vrt|klo)\./giu, '$1<DOT>')
+      .replace(/(\d)\.(\d)/g, '$1<DOT>$2')
+      .replace(/\s\.(stl|step|3mf|pdf|txt|md)\b/gi, ' <DOT>$1');
 
-    // Join single line breaks inside paragraphs so wrapped PDF lines form complete sentences
-    protectedText = protectedText.replace(/([^\n.!?])\n([^\n])/g, '$1 $2');
+    // Join single line breaks inside ordinary paragraphs, keep blank lines & table lines separated
+    const rawLines = protectedText.split('\n');
+    const joinedLines = [];
+    for (const line of rawLines) {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        joinedLines.push('');
+        continue;
+      }
+      if (trimmed.includes('|')) {
+        joinedLines.push('');
+        joinedLines.push(trimmed);
+        joinedLines.push('');
+        continue;
+      }
+      const prev = joinedLines.length ? joinedLines[joinedLines.length - 1] : '';
+      const isBullet = /^[•\-–—*]\s+|^\d+[.)]\s+/.test(trimmed);
+      const isNumberedHeading = /^\d{1,3}(?:\.\d+)*\s+[\p{Lu}]/u.test(trimmed) && !/[.!?]$/.test(trimmed);
+      const prevWasHeading = prev && !/[.!?]$/.test(prev) && (
+        (/^\d{1,3}(?:\.\d+)*\s+[\p{Lu}]/u.test(prev) && prev.length <= 95) ||
+        (/^(?:Chapter|Unit|Section|Luku|Osa)\s+\d+/iu.test(prev) && prev.length <= 95) ||
+        (joinedLines.length === 1 && prev.length <= 75 && !prev.includes(','))
+      );
+      if (prev && prev !== '' && !/[.!?]$/.test(prev) && !isBullet && !isNumberedHeading && !prevWasHeading) {
+        joinedLines[joinedLines.length - 1] = `${prev} ${trimmed}`;
+      } else {
+        if (prevWasHeading) joinedLines.push('');
+        joinedLines.push(trimmed);
+      }
+    }
 
-    const rawChunks = protectedText.split(/(?<=[.!?])\s+|\n{2,}/);
+    const combined = joinedLines.join('\n');
+    const rawChunks = combined.split(/(?<=[.!?])\s+|\n{2,}/);
     const sentences = [];
     for (let chunk of rawChunks) {
       chunk = chunk.replace(/<DOT>/g, '.').replace(/\s+/g, ' ').trim();
-      // Remove leading bullet symbols
-      chunk = chunk.replace(/^[•\-–—*]\s+/, '').trim();
+      chunk = chunk.replace(/^[•\-–—*]\s+/, '').replace(/^\d+[.)]\s+/, '').trim();
       if (isUsefulSentence(chunk)) {
         sentences.push(chunk);
       }
@@ -98,10 +221,34 @@
     return sentences;
   }
 
+  function detectLanguage(pageRecords) {
+    const sample = pageRecords.map((r) => r.text).join(' ').slice(0, 12000);
+    const words = tokenizeWords(sample).map((w) => w.toLowerCase());
+    if (!words.length) return 'en';
+
+    let fiScore = 0;
+    let enScore = 0;
+    for (const w of words) {
+      if (FI_DETECT_WORDS.has(w)) fiScore += 2;
+      if (EN_DETECT_WORDS.has(w)) enScore += 2;
+    }
+    const fiChars = (sample.match(/[äöåÄÖÅ]/g) || []).length;
+    fiScore += fiChars * 0.4;
+
+    return fiScore > enScore * 1.05 && fiScore >= 6 ? 'fi' : 'en';
+  }
+
+  function resolveLanguage(opts, pageRecords) {
+    const requested = (opts && opts.language) ? String(opts.language).toLowerCase() : 'auto';
+    if (requested === 'fi' || requested === 'finnish' || requested === 'suomi') return 'fi';
+    if (requested === 'en' || requested === 'english') return 'en';
+    return detectLanguage(pageRecords);
+  }
+
   function computeTfIdfTerms(pageRecords) {
     const docFreq = new Map();
     const totalFreq = new Map();
-    const capitalizedSet = new Set();
+    const variantFreq = new Map(); // lower -> Map(surfaceForm -> count)
 
     for (const rec of pageRecords) {
       const seenInPage = new Set();
@@ -110,7 +257,9 @@
         const lower = w.toLowerCase();
         if (lower.length < 4 || STOP_WORDS.has(lower) || /^\d+$/.test(lower)) continue;
         totalFreq.set(lower, (totalFreq.get(lower) || 0) + 1);
-        if (/^\p{Lu}/u.test(w)) capitalizedSet.add(lower);
+        if (!variantFreq.has(lower)) variantFreq.set(lower, new Map());
+        const vMap = variantFreq.get(lower);
+        vMap.set(w, (vMap.get(w) || 0) + 1);
         if (!seenInPage.has(lower)) {
           seenInPage.add(lower);
           docFreq.set(lower, (docFreq.get(lower) || 0) + 1);
@@ -120,19 +269,34 @@
 
     const numPages = Math.max(1, pageRecords.length);
     const scores = new Map();
+    const canonicalForm = new Map();
+
     for (const [term, tf] of totalFreq.entries()) {
       const df = docFreq.get(term) || 1;
       const idf = Math.log(1 + numPages / df);
-      const capBoost = capitalizedSet.has(term) ? 1.25 : 1.0;
+      const vMap = variantFreq.get(term);
+      let bestForm = term;
+      let bestCount = -1;
+      let hasCapitalized = false;
+      for (const [form, cnt] of vMap.entries()) {
+        if (/^\p{Lu}/u.test(form)) hasCapitalized = true;
+        if (cnt > bestCount) {
+          bestCount = cnt;
+          bestForm = form;
+        }
+      }
+      canonicalForm.set(term, bestForm);
+      const capBoost = hasCapitalized ? 1.22 : 1.0;
       scores.set(term, tf * idf * capBoost);
     }
-    return scores;
+
+    return { scores, canonicalForm };
   }
 
   function extractDefinitionFacts(sentence, meta) {
     const patterns = [
-      // "Photosynthesis is the process by which..." / "ATP refers to..." / "Mitosis is defined as..."
-      /^([\p{Lu}][\p{L}\p{N}\s\-()\/]{2,52}?)\s+(?:is defined as|refers to|means|is known as|is a|is an|is the|are the|tarkoittaa|on prosessi|innebär)\s+(.{18,240})$/u,
+      // English & Finnish verbal definitions
+      /^([\p{Lu}][\p{L}\p{N}\s\-()\/]{2,52}?)\s+(?:is defined as|refers to|means|is known as|is a|is an|is the|are the|tarkoittaa|määritellään|viittaa|kuvaa|kutsutaan|on prosessi|on menetelmä|on tekniikka|on ilmiö|on laite|on rakenne|on järjestelmä|innebär)\s+(.{18,240})$/u,
       // "Term: explanation" or "Term — explanation"
       /^([\p{Lu}][\p{L}\p{N}\s\-()\/]{2,45}?)\s*[:—–]\s+(.{18,240})$/u
     ];
@@ -140,16 +304,16 @@
     for (const rx of patterns) {
       const m = sentence.match(rx);
       if (!m) continue;
-      let term = m[1].trim().replace(/^(The|A|An)\s+/i, '');
-      const def = m[2].trim();
+      const term = m[1].trim().replace(/^(The|A|An)\s+/i, '');
+      const def = capitalizeFirst(m[2].trim()).replace(/[.]+$/, '') + '.';
       const termWords = term.split(/\s+/);
       if (termWords.length > 5 || term.length < 3) continue;
       if (STOP_WORDS.has(term.toLowerCase())) continue;
-      if (/^(This|That|These|Those|It|They|However|Therefore|During|In|On|At|For|When)\b/i.test(term)) continue;
+      if (/^(This|That|These|Those|It|They|However|Therefore|During|In|On|At|For|When|Tämä|Nämä|Kuitenkin|Lisäksi|Esimerkiksi)\b/i.test(term)) continue;
       return {
         kind: 'definition',
         term,
-        definition: def.replace(/[.]+$/, '') + '.',
+        definition: def,
         sentence,
         score: 3.0,
         meta
@@ -158,16 +322,15 @@
     return null;
   }
 
-  function extractKeyTermForSentence(sentence, tfidf) {
-    // Prefer multi-word capitalized phrase or highest TF-IDF word inside sentence
-    const capPhrases = sentence.match(/\b[\p{Lu}][\p{Ll}]{2,}(?:\s+[\p{Lu}][\p{Ll}]{2,}){0,2}\b/gu) || [];
+  function extractKeyTermForSentence(sentence, tfidfScores) {
+    const capPhrases = sentence.match(/[\p{Lu}][\p{Ll}]{2,}(?:\s+[\p{Lu}][\p{Ll}]{2,}){0,2}/gu) || [];
     const candidates = [];
 
     for (const phrase of capPhrases) {
       const clean = phrase.trim();
-      if (sentence.startsWith(clean) && !/\s/.test(clean)) continue; // skip ordinary sentence-start word
+      if (sentence.startsWith(clean) && !/\s/.test(clean)) continue;
       if (STOP_WORDS.has(clean.toLowerCase())) continue;
-      const baseScore = tfidf.get(clean.toLowerCase()) || 1.5;
+      const baseScore = tfidfScores.get(clean.toLowerCase()) || 1.5;
       candidates.push({ word: clean, score: baseScore * (clean.includes(' ') ? 1.5 : 1.1) });
     }
 
@@ -175,7 +338,7 @@
     for (const w of words) {
       const lower = w.toLowerCase();
       if (lower.length < 5 || STOP_WORDS.has(lower) || /^\d+$/.test(lower)) continue;
-      const sc = tfidf.get(lower) || 0.8;
+      const sc = tfidfScores.get(lower) || 0.8;
       candidates.push({ word: w, score: sc });
     }
 
@@ -201,7 +364,7 @@
       }
     }
 
-    const tfidf = computeTfIdfTerms(pageRecords);
+    const { scores: tfidfScores, canonicalForm } = computeTfIdfTerms(pageRecords);
     const definitions = [];
     const facts = [];
     const termPool = new Set();
@@ -223,19 +386,19 @@
           termPool.add(defFact.term);
         }
 
-        const keyTerm = extractKeyTermForSentence(sentence, tfidf);
+        const keyTerm = extractKeyTermForSentence(sentence, tfidfScores);
         if (keyTerm) termPool.add(keyTerm);
 
         const hasYear = /\b(1[4-9]\d{2}|20[0-2]\d)\b/.test(sentence);
-        const hasPercentOrUnit = /\b\d+(?:\.\d+)?\s*(%|percent|kg|mg|mol|ATP|Hz|kW|km|miles|years|million|billion)\b/i.test(sentence);
-        const hasCausalVerb = /\b(causes|produces|converts|requires|consists of|prevents|increases|decreases|regulates|transforms|leads to|results in|known as|discovered|invented|established|aiheuttaa|johtaa)\b/i.test(sentence);
+        const hasPercentOrUnit = /\b\d+(?:\.\d+)?\s*(%|percent|prosenttia|kg|mg|mol|ATP|Hz|kW|km|mm|μm|MPa|°C|years|vuotta|million|billion)\b/i.test(sentence);
+        const hasCausalVerb = /(?:causes|produces|converts|requires|consists of|prevents|increases|decreases|regulates|transforms|leads to|results in|known as|discovered|invented|established|aiheuttaa|johtaa|tuottaa|muodostaa|vaatii|vähentää|parantaa|estää|mahdollistaa)/iu.test(sentence);
 
         let importance = 1.0;
         if (defFact) importance += 1.2;
         if (hasYear) importance += 1.0;
         if (hasPercentOrUnit) importance += 0.9;
         if (hasCausalVerb) importance += 0.8;
-        if (keyTerm) importance += Math.min(2.0, (tfidf.get(keyTerm.toLowerCase()) || 0.5) * 0.35);
+        if (keyTerm) importance += Math.min(2.0, (tfidfScores.get(keyTerm.toLowerCase()) || 0.5) * 0.35);
 
         facts.push({
           kind: hasYear ? 'date' : hasPercentOrUnit ? 'quant' : hasCausalVerb ? 'concept' : 'statement',
@@ -247,13 +410,13 @@
       }
     }
 
-    // Add top TF-IDF single words to term pool for distractors
-    const topTerms = Array.from(tfidf.entries())
+    // Add top TF-IDF terms using their natural casing from the source PDF
+    const topTerms = Array.from(tfidfScores.entries())
       .sort((a, b) => b[1] - a[1])
       .slice(0, 60)
-      .map((e) => e[0]);
+      .map((e) => canonicalForm.get(e[0]) || e[0]);
     for (const t of topTerms) {
-      termPool.add(t.charAt(0).toUpperCase() + t.slice(1));
+      termPool.add(t);
     }
 
     facts.sort((a, b) => b.importance - a.importance);
@@ -263,10 +426,6 @@
       termPool: Array.from(termPool),
       pageRecords
     };
-  }
-
-  function escapeRegExp(str) {
-    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 
   function makeNumericDistractors(numStr) {
@@ -285,7 +444,7 @@
     return Array.from(results);
   }
 
-  function pickDistractors(correct, pool, count) {
+  function pickDistractors(correct, pool, count, alignToTargetCasing) {
     const cleanCorrect = correct.trim().toLowerCase();
     const candidates = shuffle(pool).filter((item) => {
       const c = item.trim().toLowerCase();
@@ -293,53 +452,64 @@
       if (c.includes(cleanCorrect) || cleanCorrect.includes(c)) return false;
       return true;
     });
-    return candidates.slice(0, count);
+    const picked = candidates.slice(0, count);
+    return alignToTargetCasing ? picked.map((p) => matchCasing(p, correct)) : picked;
   }
 
-  function buildMcqFromDefinition(def, allDefinitions, termPool, difficulty) {
+  function buildMcqFromDefinition(def, allDefinitions, termPool, difficulty, lang) {
+    const isFi = lang === 'fi';
     const askTerm = Math.random() < 0.55;
     if (askTerm) {
-      const distractors = pickDistractors(def.term, termPool, 3);
+      const distractors = pickDistractors(def.term, termPool, 3, true);
       if (distractors.length < 3) return null;
       const options = shuffle([def.term].concat(distractors));
       return {
         type: 'mcq',
         difficulty,
-        prompt: `Which term best matches this description?\n"${def.definition}"`,
+        language: lang,
+        prompt: isFi
+          ? `Mikä käsite vastaa parhaiten seuraavaa kuvausta?\n"${def.definition}"`
+          : `Which term best matches this description?\n"${def.definition}"`,
         options,
         correctAnswer: def.term,
         explanation: `${def.term}: ${def.definition}`,
-        hint: `Starts with "${def.term.charAt(0).toUpperCase()}" (${def.term.length} characters).`,
-        sourceDocName: def.meta.docName,
-        sourcePage: def.meta.pageNum,
-        sourceSection: def.meta.section,
-        sourceExcerpt: def.sentence
-      };
-    } else {
-      const defPool = allDefinitions
-        .filter((d) => d.term !== def.term && d.definition.length <= 180)
-        .map((d) => d.definition);
-      const distractors = pickDistractors(def.definition, defPool, 3);
-      if (distractors.length < 3) return null;
-      const options = shuffle([def.definition].concat(distractors));
-      return {
-        type: 'mcq',
-        difficulty,
-        prompt: `What is ${def.term}?`,
-        options,
-        correctAnswer: def.definition,
-        explanation: def.sentence,
-        hint: `Focus on the primary role or definition of ${def.term}.`,
+        hint: isFi
+          ? `Alkaa kirjaimella "${def.term.charAt(0).toUpperCase()}" (${def.term.length} merkkiä).`
+          : `Starts with "${def.term.charAt(0).toUpperCase()}" (${def.term.length} characters).`,
         sourceDocName: def.meta.docName,
         sourcePage: def.meta.pageNum,
         sourceSection: def.meta.section,
         sourceExcerpt: def.sentence
       };
     }
+
+    const defPool = allDefinitions
+      .filter((d) => d.term !== def.term && d.definition.length <= 180)
+      .map((d) => capitalizeFirst(d.definition));
+    const distractors = pickDistractors(def.definition, defPool, 3, false);
+    if (distractors.length < 3) return null;
+    const cleanCorrectDef = capitalizeFirst(def.definition);
+    const options = shuffle([cleanCorrectDef].concat(distractors));
+    return {
+      type: 'mcq',
+      difficulty,
+      language: lang,
+      prompt: isFi ? `Mitä tarkoitetaan käsitteellä ${def.term}?` : `What is ${def.term}?`,
+      options,
+      correctAnswer: cleanCorrectDef,
+      explanation: def.sentence,
+      hint: isFi
+        ? `Keskity käsitteen "${def.term}" päätehtävään tai määritelmään.`
+        : `Focus on the primary role or definition of ${def.term}.`,
+      sourceDocName: def.meta.docName,
+      sourcePage: def.meta.pageNum,
+      sourceSection: def.meta.section,
+      sourceExcerpt: def.sentence
+    };
   }
 
-  function buildMcqCloze(fact, termPool, difficulty) {
-    // Prefer blanking a year or key term
+  function buildMcqCloze(fact, termPool, difficulty, lang) {
+    const isFi = lang === 'fi';
     const yearMatch = fact.sentence.match(/\b(1[4-9]\d{2}|20[0-2]\d)\b/);
     let target = null;
     let distractors = [];
@@ -349,12 +519,12 @@
       distractors = makeNumericDistractors(target);
     } else if (fact.keyTerm) {
       target = fact.keyTerm;
-      distractors = pickDistractors(target, termPool, 3);
+      distractors = pickDistractors(target, termPool, 3, true);
     }
 
     if (!target || distractors.length < 3) return null;
 
-    const rx = new RegExp(`\\b${escapeRegExp(target)}\\b`);
+    const rx = makeWordRegex(target);
     if (!rx.test(fact.sentence)) return null;
     const blanked = fact.sentence.replace(rx, '________');
     const options = shuffle([target].concat(distractors));
@@ -362,11 +532,16 @@
     return {
       type: 'mcq',
       difficulty,
-      prompt: `Complete the statement from your study notes:\n"${blanked}"`,
+      language: lang,
+      prompt: isFi
+        ? `Täydennä opiskelumuistiinpanojen väite:\n"${blanked}"`
+        : `Complete the statement from your study notes:\n"${blanked}"`,
       options,
       correctAnswer: target,
       explanation: fact.sentence,
-      hint: `Starts with "${target.charAt(0).toUpperCase()}".`,
+      hint: isFi
+        ? `Alkaa kirjaimella "${target.charAt(0).toUpperCase()}".`
+        : `Starts with "${target.charAt(0).toUpperCase()}".`,
       sourceDocName: fact.meta.docName,
       sourcePage: fact.meta.pageNum,
       sourceSection: fact.meta.section,
@@ -374,17 +549,27 @@
     };
   }
 
-  function buildTrueFalse(fact, termPool, difficulty) {
+  function buildTrueFalse(fact, termPool, difficulty, lang) {
+    const isFi = lang === 'fi';
+    const tfOptions = isFi ? ['Totta', 'Tarua'] : ['True', 'False'];
+    const trueVal = tfOptions[0];
+    const falseVal = tfOptions[1];
+
     const makeFalse = Math.random() < 0.5;
     if (!makeFalse) {
       return {
         type: 'tf',
         difficulty,
-        prompt: `True or False: ${fact.sentence}`,
-        options: ['True', 'False'],
-        correctAnswer: 'True',
-        explanation: `True — directly stated in ${fact.meta.docName} (Page ${fact.meta.pageNum}).`,
-        hint: 'Check carefully whether every detail matches your notes.',
+        language: lang,
+        prompt: isFi ? `Totta vai tarua: ${fact.sentence}` : `True or False: ${fact.sentence}`,
+        options: tfOptions,
+        correctAnswer: trueVal,
+        explanation: isFi
+          ? `Totta — mainittu suoraan materiaalissa ${fact.meta.docName} (Sivu ${fact.meta.pageNum}).`
+          : `True — directly stated in ${fact.meta.docName} (Page ${fact.meta.pageNum}).`,
+        hint: isFi
+          ? 'Tarkista huolellisesti, vastaako jokainen yksityiskohta muistiinpanojasi.'
+          : 'Check carefully whether every detail matches your notes.',
         sourceDocName: fact.meta.docName,
         sourcePage: fact.meta.pageNum,
         sourceSection: fact.meta.section,
@@ -392,11 +577,15 @@
       };
     }
 
-    // Mutate the sentence cleanly to make a plausible false statement
     let mutated = null;
-    for (const [rx, rep] of POLARITY_SWAPS) {
-      if (rx.test(fact.sentence)) {
-        mutated = fact.sentence.replace(rx, rep);
+    const swaps = isFi ? POLARITY_SWAPS_FI.concat(POLARITY_SWAPS_EN) : POLARITY_SWAPS_EN.concat(POLARITY_SWAPS_FI);
+    for (const [word, rep] of swaps) {
+      const rx = makeWordRegex(word, 'i');
+      const m = fact.sentence.match(rx);
+      if (m) {
+        const matchedStr = m[0];
+        const alignedRep = /^\p{Lu}/u.test(matchedStr) ? capitalizeFirst(rep) : rep;
+        mutated = fact.sentence.replace(rx, alignedRep);
         break;
       }
     }
@@ -412,9 +601,9 @@
     }
 
     if (!mutated && fact.keyTerm) {
-      const replacements = pickDistractors(fact.keyTerm, termPool, 1);
+      const replacements = pickDistractors(fact.keyTerm, termPool, 1, true);
       if (replacements.length) {
-        const rx = new RegExp(`\\b${escapeRegExp(fact.keyTerm)}\\b`);
+        const rx = makeWordRegex(fact.keyTerm);
         if (rx.test(fact.sentence)) {
           mutated = fact.sentence.replace(rx, replacements[0]);
         }
@@ -422,15 +611,19 @@
     }
 
     if (!mutated || mutated === fact.sentence) {
-      // Fallback to True if no safe mutation found
       return {
         type: 'tf',
         difficulty,
-        prompt: `True or False: ${fact.sentence}`,
-        options: ['True', 'False'],
-        correctAnswer: 'True',
-        explanation: `True — stated in ${fact.meta.docName} (Page ${fact.meta.pageNum}).`,
-        hint: 'Compare this statement directly with your study material.',
+        language: lang,
+        prompt: isFi ? `Totta vai tarua: ${fact.sentence}` : `True or False: ${fact.sentence}`,
+        options: tfOptions,
+        correctAnswer: trueVal,
+        explanation: isFi
+          ? `Totta — mainittu materiaalissa ${fact.meta.docName} (Sivu ${fact.meta.pageNum}).`
+          : `True — stated in ${fact.meta.docName} (Page ${fact.meta.pageNum}).`,
+        hint: isFi
+          ? 'Vertaa väitettä suoraan opiskelumateriaaliisi.'
+          : 'Compare this statement directly with your study material.',
         sourceDocName: fact.meta.docName,
         sourcePage: fact.meta.pageNum,
         sourceSection: fact.meta.section,
@@ -441,11 +634,16 @@
     return {
       type: 'tf',
       difficulty,
-      prompt: `True or False: ${mutated}`,
-      options: ['True', 'False'],
-      correctAnswer: 'False',
-      explanation: `False. The accurate statement from your notes is: "${fact.sentence}"`,
-      hint: 'Look closely at key terms, numbers, or cause-and-effect words.',
+      language: lang,
+      prompt: isFi ? `Totta vai tarua: ${mutated}` : `True or False: ${mutated}`,
+      options: tfOptions,
+      correctAnswer: falseVal,
+      explanation: isFi
+        ? `Tarua. Oikea muotoilu materiaalissa on: "${fact.sentence}"`
+        : `False. The accurate statement from your notes is: "${fact.sentence}"`,
+      hint: isFi
+        ? 'Kiinnitä huomiota avainsanoihin, lukuihin tai syy-seuraussanoihin.'
+        : 'Look closely at key terms, numbers, or cause-and-effect words.',
       sourceDocName: fact.meta.docName,
       sourcePage: fact.meta.pageNum,
       sourceSection: fact.meta.section,
@@ -453,21 +651,27 @@
     };
   }
 
-  function buildFillBlank(fact, difficulty) {
+  function buildFillBlank(fact, difficulty, lang) {
+    const isFi = lang === 'fi';
     const target = fact.keyTerm;
     if (!target || target.length < 4) return null;
-    const rx = new RegExp(`\\b${escapeRegExp(target)}\\b`);
+    const rx = makeWordRegex(target);
     if (!rx.test(fact.sentence)) return null;
 
     const blanked = fact.sentence.replace(rx, '________');
     return {
       type: 'fill',
       difficulty,
-      prompt: `Fill in the blank:\n"${blanked}"`,
+      language: lang,
+      prompt: isFi
+        ? `Täydennä puuttuva sana tai käsite:\n"${blanked}"`
+        : `Fill in the blank:\n"${blanked}"`,
       correctAnswer: target,
       acceptedAnswers: [target],
       explanation: fact.sentence,
-      hint: `Starts with "${target.charAt(0).toUpperCase()}" (${target.length} characters).`,
+      hint: isFi
+        ? `Alkaa kirjaimella "${target.charAt(0).toUpperCase()}" (${target.length} merkkiä).`
+        : `Starts with "${target.charAt(0).toUpperCase()}" (${target.length} characters).`,
       sourceDocName: fact.meta.docName,
       sourcePage: fact.meta.pageNum,
       sourceSection: fact.meta.section,
@@ -475,7 +679,8 @@
     };
   }
 
-  function buildShortAnswer(fact, defMatch, difficulty) {
+  function buildShortAnswer(fact, defMatch, difficulty, lang) {
+    const isFi = lang === 'fi';
     const answerText = defMatch ? `${defMatch.term}: ${defMatch.definition}` : fact.sentence;
     const keywords = Array.from(new Set(
       tokenizeWords(answerText)
@@ -483,20 +688,34 @@
         .filter((w) => w.length >= 4 && !STOP_WORDS.has(w))
     )).slice(0, 6);
 
-    const prompt = defMatch
-      ? `Define and briefly explain "${defMatch.term}" based on your notes.`
-      : (fact.keyTerm
-          ? `Explain the significance or role of "${fact.keyTerm}" according to ${fact.meta.docName} (Page ${fact.meta.pageNum}).`
-          : `Summarize the key idea around: "${fact.sentence.split(' ').slice(0, 5).join(' ')}..."`);
+    let prompt;
+    if (isFi) {
+      prompt = defMatch
+        ? `Määrittele ja selitä lyhyesti käsite "${defMatch.term}" muistiinpanojesi pohjalta.`
+        : (fact.keyTerm
+            ? `Selitä käsitteen "${fact.keyTerm}" merkitys tai toiminta materiaalin ${fact.meta.docName} (Sivu ${fact.meta.pageNum}) perusteella.`
+            : `Tiivistä pääidea aiheesta: "${fact.sentence.split(' ').slice(0, 5).join(' ')}..."`);
+    } else {
+      prompt = defMatch
+        ? `Define and briefly explain "${defMatch.term}" based on your notes.`
+        : (fact.keyTerm
+            ? `Explain the significance or role of "${fact.keyTerm}" according to ${fact.meta.docName} (Page ${fact.meta.pageNum}).`
+            : `Summarize the key idea around: "${fact.sentence.split(' ').slice(0, 5).join(' ')}..."`);
+    }
 
     return {
       type: 'short',
       difficulty,
+      language: lang,
       prompt,
       correctAnswer: answerText,
       keyConcepts: keywords,
-      explanation: `Model answer from Page ${fact.meta.pageNum}: ${answerText}`,
-      hint: keywords.length ? `Try to include key concepts like: ${keywords.slice(0, 3).join(', ')}` : 'Write 1–2 clear sentences.',
+      explanation: isFi
+        ? `Mallivastaus (Sivu ${fact.meta.pageNum}): ${answerText}`
+        : `Model answer from Page ${fact.meta.pageNum}: ${answerText}`,
+      hint: isFi
+        ? (keywords.length ? `Pyri sisällyttämään avainsanoja, kuten: ${keywords.slice(0, 3).join(', ')}` : 'Kirjoita 1–2 selkeää virkettä.')
+        : (keywords.length ? `Try to include key concepts like: ${keywords.slice(0, 3).join(', ')}` : 'Write 1–2 clear sentences.'),
       sourceDocName: fact.meta.docName,
       sourcePage: fact.meta.pageNum,
       sourceSection: fact.meta.section,
@@ -512,13 +731,15 @@
     const pageFilters = opts.pageFilters || {};
 
     const extracted = extractFactCandidates(docs, pageFilters);
-    const { definitions, facts, termPool } = extracted;
+    const { definitions, facts, termPool, pageRecords } = extracted;
+    const lang = resolveLanguage(opts, pageRecords);
 
     if (!facts.length && !definitions.length) {
-      throw new Error('Could not extract enough readable sentences from the selected PDF(s). Try selecting more pages or uploading a text-based PDF.');
+      throw new Error(lang === 'fi'
+        ? 'Valituista PDF-sivuista ei löytynyt riittävästi luettavia virkkeitä. Kokeile valita lisää sivuja.'
+        : 'Could not extract enough readable sentences from the selected PDF(s). Try selecting more pages or uploading a text-based PDF.');
     }
 
-    // Order facts based on difficulty preference
     let orderedFacts = facts.slice();
     if (difficulty === 'easy') {
       orderedFacts.sort((a, b) => a.sentence.length - b.sentence.length);
@@ -535,7 +756,6 @@
     let defCursor = 0;
     let factCursor = 0;
 
-    // Prioritize definitions first for MCQ / Short
     const maxAttempts = Math.max(80, count * 6);
     let attempts = 0;
 
@@ -554,14 +774,14 @@
         if (defCursor < orderedDefs.length) {
           const def = orderedDefs[defCursor++];
           if (!usedSentences.has(def.sentence)) {
-            q = buildMcqFromDefinition(def, orderedDefs, termPool, qDiff);
+            q = buildMcqFromDefinition(def, orderedDefs, termPool, qDiff, lang);
             if (q) usedSentences.add(def.sentence);
           }
         }
         if (!q && factCursor < orderedFacts.length) {
           const fact = orderedFacts[factCursor++];
           if (!usedSentences.has(fact.sentence)) {
-            q = buildMcqCloze(fact, termPool, qDiff);
+            q = buildMcqCloze(fact, termPool, qDiff, lang);
             if (q) usedSentences.add(fact.sentence);
           }
         }
@@ -569,40 +789,39 @@
         const fact = orderedFacts[factCursor % orderedFacts.length];
         factCursor++;
         if (fact && !usedSentences.has(fact.sentence)) {
-          q = buildTrueFalse(fact, termPool, qDiff);
+          q = buildTrueFalse(fact, termPool, qDiff, lang);
           if (q) usedSentences.add(fact.sentence);
         }
       } else if (targetType === 'fill') {
         const fact = orderedFacts[factCursor % orderedFacts.length];
         factCursor++;
         if (fact && !usedSentences.has(fact.sentence)) {
-          q = buildFillBlank(fact, qDiff);
+          q = buildFillBlank(fact, qDiff, lang);
           if (q) usedSentences.add(fact.sentence);
         }
       } else if (targetType === 'short') {
         if (defCursor < orderedDefs.length) {
           const def = orderedDefs[defCursor++];
           if (!usedSentences.has(def.sentence)) {
-            q = buildShortAnswer({ sentence: def.sentence, keyTerm: def.term, meta: def.meta }, def, qDiff);
+            q = buildShortAnswer({ sentence: def.sentence, keyTerm: def.term, meta: def.meta }, def, qDiff, lang);
             if (q) usedSentences.add(def.sentence);
           }
         } else {
           const fact = orderedFacts[factCursor % orderedFacts.length];
           factCursor++;
           if (fact && !usedSentences.has(fact.sentence)) {
-            q = buildShortAnswer(fact, null, qDiff);
+            q = buildShortAnswer(fact, null, qDiff, lang);
             if (q) usedSentences.add(fact.sentence);
           }
         }
       }
 
-      // If requested type couldn't be built on this pass, allow fallback to T/F or Fill
       if (!q && attempts > count * 2) {
         const fallbackFact = orderedFacts[attempts % orderedFacts.length];
         if (fallbackFact && !usedSentences.has(fallbackFact.sentence)) {
           q = types.includes('tf')
-            ? buildTrueFalse(fallbackFact, termPool, qDiff)
-            : (buildFillBlank(fallbackFact, qDiff) || buildTrueFalse(fallbackFact, termPool, qDiff));
+            ? buildTrueFalse(fallbackFact, termPool, qDiff, lang)
+            : (buildFillBlank(fallbackFact, qDiff, lang) || buildTrueFalse(fallbackFact, termPool, qDiff, lang));
           if (q) usedSentences.add(fallbackFact.sentence);
         }
       }
@@ -614,7 +833,9 @@
     }
 
     if (!questions.length) {
-      throw new Error('Could not generate questions from these pages. Try including more text or different question types.');
+      throw new Error(lang === 'fi'
+        ? 'Kysymyksiä ei saatu muodostettua näistä sivuista. Kokeile muita kysymystyyppejä tai lisää sivuja.'
+        : 'Could not generate questions from these pages. Try including more text or different question types.');
     }
 
     return questions;
@@ -624,6 +845,8 @@
     const opts = options || {};
     const count = Math.max(3, Math.min(40, opts.count || 12));
     const extracted = extractFactCandidates(docs, opts.pageFilters || {});
+    const lang = resolveLanguage(opts, extracted.pageRecords);
+    const isFi = lang === 'fi';
     const cards = [];
     const seenFront = new Set();
 
@@ -645,15 +868,19 @@
     for (const fact of extracted.facts) {
       if (cards.length >= count) break;
       if (!fact.keyTerm) continue;
-      const rx = new RegExp(`\\b${escapeRegExp(fact.keyTerm)}\\b`);
+      const rx = makeWordRegex(fact.keyTerm);
       if (!rx.test(fact.sentence)) continue;
-      const front = `Fill in / recall the concept:\n"${fact.sentence.replace(rx, '________')}"`;
+      const front = isFi
+        ? `Täydennä / palauta mieleen käsite:\n"${fact.sentence.replace(rx, '________')}"`
+        : `Fill in / recall the concept:\n"${fact.sentence.replace(rx, '________')}"`;
       if (seenFront.has(front.toLowerCase())) continue;
       seenFront.add(front.toLowerCase());
       cards.push({
         id: `fc_${cards.length + 1}`,
         front,
-        back: `${fact.keyTerm}\n\nFull context: ${fact.sentence}`,
+        back: isFi
+          ? `${fact.keyTerm}\n\nKonteksti: ${fact.sentence}`
+          : `${fact.keyTerm}\n\nFull context: ${fact.sentence}`,
         sourceDocName: fact.meta.docName,
         sourcePage: fact.meta.pageNum,
         mastered: false
@@ -661,7 +888,9 @@
     }
 
     if (!cards.length) {
-      throw new Error('Not enough readable content to build flashcards from these documents.');
+      throw new Error(isFi
+        ? 'Muistikorttien luomiseen ei löytynyt tarpeeksi luettavaa tekstiä.'
+        : 'Not enough readable content to build flashcards from these documents.');
     }
 
     return cards;
@@ -682,10 +911,32 @@
     return dp[m][n];
   }
 
-  function gradeAnswer(question, userAnswer) {
+  function matchesStemOrExact(answerLower, answerWords, keyword) {
+    const kw = keyword.toLowerCase();
+    if (answerLower.includes(kw)) return true;
+    // Support Finnish inflections by matching common prefix >= 6 chars
+    if (kw.length >= 6) {
+      const stem = kw.slice(0, Math.min(kw.length - 1, 7));
+      for (const w of answerWords) {
+        if (w.length >= 6 && (w.startsWith(stem) || kw.startsWith(w.slice(0, 6)))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function gradeAnswer(question, userAnswer, uiLang) {
+    const lang = question.language || uiLang || 'en';
+    const isFi = lang === 'fi';
     const raw = (userAnswer == null ? '' : String(userAnswer)).trim();
     if (!raw) {
-      return { isCorrect: false, score: 0, status: 'wrong', feedback: 'No answer provided.' };
+      return {
+        isCorrect: false,
+        score: 0,
+        status: 'wrong',
+        feedback: isFi ? 'Ei vastausta.' : 'No answer provided.'
+      };
     }
 
     if (question.type === 'mcq' || question.type === 'tf') {
@@ -694,7 +945,9 @@
         isCorrect: ok,
         score: ok ? 1 : 0,
         status: ok ? 'correct' : 'wrong',
-        feedback: ok ? 'Correct!' : `Correct answer: ${question.correctAnswer}`
+        feedback: ok
+          ? (isFi ? 'Oikein!' : 'Correct!')
+          : (isFi ? `Oikea vastaus: ${question.correctAnswer}` : `Correct answer: ${question.correctAnswer}`)
       };
     }
 
@@ -707,23 +960,31 @@
 
       for (const target of accepted) {
         if (ans === target) {
-          return { isCorrect: true, score: 1, status: 'correct', feedback: 'Exact match!' };
+          return { isCorrect: true, score: 1, status: 'correct', feedback: isFi ? 'Täsmälleen oikein!' : 'Exact match!' };
         }
         const maxDist = target.length >= 9 ? 2 : target.length >= 5 ? 1 : 0;
         if (maxDist > 0 && levenshtein(ans, target) <= maxDist) {
-          return { isCorrect: true, score: 1, status: 'correct', feedback: `Accepted (exact spelling: "${question.correctAnswer}").` };
+          return {
+            isCorrect: true,
+            score: 1,
+            status: 'correct',
+            feedback: isFi
+              ? `Hyväksytty (tarkka kirjoitusasu: "${question.correctAnswer}").`
+              : `Accepted (exact spelling: "${question.correctAnswer}").`
+          };
         }
       }
       return {
         isCorrect: false,
         score: 0,
         status: 'wrong',
-        feedback: `Expected: ${question.correctAnswer}`
+        feedback: isFi ? `Odotettu vastaus: ${question.correctAnswer}` : `Expected: ${question.correctAnswer}`
       };
     }
 
     if (question.type === 'short') {
       const lower = raw.toLowerCase();
+      const answerWords = tokenizeWords(lower);
       const keywords = question.keyConcepts || [];
       if (!keywords.length) {
         const ok = raw.length >= 12;
@@ -731,12 +992,12 @@
           isCorrect: ok,
           score: ok ? 1 : 0,
           status: ok ? 'correct' : 'partial',
-          feedback: 'Compare your response with the model answer below.'
+          feedback: isFi ? 'Vertaa vastaustasi alla olevaan mallivastaukseen.' : 'Compare your response with the model answer below.'
         };
       }
       let matched = 0;
       for (const kw of keywords) {
-        if (lower.includes(kw.toLowerCase())) matched++;
+        if (matchesStemOrExact(lower, answerWords, kw)) matched++;
       }
       const ratio = matched / keywords.length;
       if (ratio >= 0.5) {
@@ -744,7 +1005,7 @@
           isCorrect: true,
           score: 1,
           status: 'correct',
-          feedback: `Covered ${matched}/${keywords.length} key concepts.`
+          feedback: isFi ? `Sisälsi ${matched}/${keywords.length} avainkäsitettä.` : `Covered ${matched}/${keywords.length} key concepts.`
         };
       }
       if (matched > 0 || raw.length >= 25) {
@@ -752,14 +1013,18 @@
           isCorrect: false,
           score: 0.5,
           status: 'partial',
-          feedback: `Partial credit: covered ${matched}/${keywords.length} key concepts (${keywords.join(', ')}).`
+          feedback: isFi
+            ? `Osittaiset pisteet: ${matched}/${keywords.length} avainkäsitettä (${keywords.join(', ')}).`
+            : `Partial credit: covered ${matched}/${keywords.length} key concepts (${keywords.join(', ')}).`
         };
       }
       return {
         isCorrect: false,
         score: 0,
         status: 'wrong',
-        feedback: `Missing key concepts (${keywords.join(', ')}).`
+        feedback: isFi
+          ? `Puuttuvia avainkäsitteitä (${keywords.join(', ')}).`
+          : `Missing key concepts (${keywords.join(', ')}).`
       };
     }
 
@@ -769,6 +1034,7 @@
   StudyForge.LocalGenerator = {
     generateQuestions,
     generateFlashcards,
-    gradeAnswer
+    gradeAnswer,
+    detectLanguage
   };
 })(window);

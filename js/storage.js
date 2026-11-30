@@ -11,6 +11,7 @@
 
   const DEFAULT_SETTINGS = {
     theme: 'light',
+    uiLanguage: 'en',
     aiProvider: 'none',
     apiKey: '',
     aiModel: 'gemini-2.5-flash',

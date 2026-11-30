@@ -1,9 +1,10 @@
-const CACHE_NAME = 'studyforge-v1';
+const CACHE_NAME = 'studyforge-v3';
 const APP_SHELL = [
   './',
   './index.html',
   './css/styles.css',
   './js/storage.js',
+  './js/i18n.js',
   './js/pdf-parser.js',
   './js/local-generator.js',
   './js/ai-generator.js',

@@ -4,6 +4,17 @@
   const StudyForge = (global.StudyForge = global.StudyForge || {});
   const PDFJS_WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
+  const COMPOUND_HYPHEN_PREFIXES = new Set([
+    'post', 'pre', 'non', 'multi', 'micro', 'macro', 'near', 'self', 'high', 'low',
+    'semi', 'anti', 'co', 're', 'sub', 'inter', 'in', 'cross', 'double', 'long',
+    'short', 'crack', 'process', 'layer', 'full', 'part', 'two', 'three', 'open',
+    'half', 'over', 'under', 'ultra', 'iso', 'thermo', 'electro', 'hydro', 'fiber',
+    'metal', 'laser', 'electron', 'powder', 'heat', 'air', 'gas', 'water', 'surface',
+    'tool', 'build', 'near', 'time', 'real', 'end', 'large', 'small', 'fine', 'thin',
+    'thick', 'hard', 'soft', 'cold', 'hot', 'off', 'on', 'up', 'down', 'well', 'single',
+    'etä', 'lähi', 'ali', 'yli', 'osa', 'moni', 'yhteis', 'esi', 'jälki', 'itse', 'sivu'
+  ]);
+
   function normalizeLigatures(text) {
     return (text || '')
       .replace(/\uFB01/g, 'fi')
@@ -11,6 +22,11 @@
       .replace(/\uFB00/g, 'ff')
       .replace(/\uFB03/g, 'ffi')
       .replace(/\uFB04/g, 'ffl')
+      .replace(/[\u2010\u2011]/g, '-')
+      .replace(/(\p{L})\uFFFD(\p{L})/gu, '$1-$2')
+      .replace(/\uFFFD/g, '')
+      .replace(/\u00AD\n/g, '')
+      .replace(/\u00AD/g, '')
       .replace(/[\u2018\u2019]/g, "'")
       .replace(/[\u201C\u201D]/g, '"')
       .replace(/\u00A0/g, ' ');
@@ -19,8 +35,14 @@
   function cleanPageText(raw) {
     let text = normalizeLigatures(raw);
     text = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-    // Rejoin words hyphenated across line breaks
-    text = text.replace(/(\p{L})-\n(\p{L})/gu, '$1$2');
+    // Smart de-hyphenation across line breaks: preserve true compound hyphens, join wrapped words
+    text = text.replace(/([\p{L}\p{N}]+)-\n([\p{L}\p{N}]+)/gu, (match, left, right) => {
+      const lowerLeft = left.toLowerCase();
+      if (COMPOUND_HYPHEN_PREFIXES.has(lowerLeft) || /^[\p{Lu}\d]/u.test(right)) {
+        return `${left}-${right}`;
+      }
+      return `${left}${right}`;
+    });
     // Collapse multiple spaces on a line
     text = text.replace(/[ \t]+/g, ' ');
     // Trim each line and collapse 3+ newlines
@@ -33,30 +55,42 @@
     return text;
   }
 
+  function normalizeFooterSignature(line) {
+    return (line || '').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
+  }
+
+  function isStandalonePageNumber(line) {
+    return /^(?:page|sivu|p\.|s\.)\s*\d+(?:\s*(?:of|\/)\s*\d+)?$/i.test(line) ||
+      /^\d+\s*\/\s*\d+$/.test(line);
+  }
+
   function stripRepeatedHeadersFooters(pages) {
-    if (pages.length < 3) return pages;
+    if (pages.length < 2) return pages;
     const firstLineCounts = new Map();
     const lastLineCounts = new Map();
 
     const pageLines = pages.map((p) => {
-      const lines = p.text.split('\n').map((l) => l.trim()).filter(Boolean);
+      const lines = p.text
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l && !isStandalonePageNumber(l));
       if (lines.length > 2) {
-        const first = lines[0];
-        const last = lines[lines.length - 1];
-        if (first.length <= 80) firstLineCounts.set(first, (firstLineCounts.get(first) || 0) + 1);
-        if (last.length <= 80) lastLineCounts.set(last, (lastLineCounts.get(last) || 0) + 1);
+        const firstSig = normalizeFooterSignature(lines[0]);
+        const lastSig = normalizeFooterSignature(lines[lines.length - 1]);
+        if (firstSig.length <= 100) firstLineCounts.set(firstSig, (firstLineCounts.get(firstSig) || 0) + 1);
+        if (lastSig.length <= 100) lastLineCounts.set(lastSig, (lastLineCounts.get(lastSig) || 0) + 1);
       }
       return lines;
     });
 
-    const threshold = Math.ceil(pages.length * 0.55);
+    const threshold = pages.length === 2 ? 2 : Math.ceil(pages.length * 0.55);
     return pages.map((p, idx) => {
       const lines = pageLines[idx];
-      if (lines.length <= 2) return p;
+      if (lines.length <= 2) return Object.assign({}, p, { text: lines.join('\n').trim() });
       let start = 0;
       let end = lines.length;
-      if ((firstLineCounts.get(lines[0]) || 0) >= threshold) start = 1;
-      if ((lastLineCounts.get(lines[lines.length - 1]) || 0) >= threshold) end = lines.length - 1;
+      if ((firstLineCounts.get(normalizeFooterSignature(lines[0])) || 0) >= threshold) start = 1;
+      if ((lastLineCounts.get(normalizeFooterSignature(lines[lines.length - 1])) || 0) >= threshold) end = lines.length - 1;
       return Object.assign({}, p, { text: lines.slice(start, end).join('\n').trim() });
     });
   }
@@ -85,15 +119,19 @@
     const heights = [];
     const tokens = [];
     for (const item of items) {
-      const str = (item.str || '').replace(/\s+/g, ' ');
+      const str = item.str || '';
       if (!str.trim() && !item.hasEOL) continue;
       const tr = item.transform || [12, 0, 0, 12, 0, 0];
       const fontSize = Math.abs(tr[0]) || Math.abs(item.height) || 11;
       heights.push(fontSize);
+      const itemWidth = (typeof item.width === 'number' && item.width > 0)
+        ? item.width
+        : (str.length * fontSize * 0.48);
       tokens.push({
-        str: item.str || '',
+        str,
         x: tr[4] || 0,
         y: tr[5] || 0,
+        width: itemWidth,
         fontSize,
         hasEOL: !!item.hasEOL
       });
@@ -103,28 +141,31 @@
 
     heights.sort((a, b) => a - b);
     const medianFont = heights[Math.floor(heights.length / 2)] || 11;
+    const lineTolerance = Math.max(4, medianFont * 0.52);
 
-    // Group into visual lines by Y proximity
+    // Group into visual lines by Y proximity (keeping subscripts/superscripts on parent line)
     const lines = [];
-    let currentLine = null;
     for (const tok of tokens) {
-      const tolerance = Math.max(3, tok.fontSize * 0.45);
-      if (!currentLine || Math.abs(currentLine.y - tok.y) > tolerance) {
-        if (currentLine) lines.push(currentLine);
-        currentLine = { y: tok.y, fontSize: tok.fontSize, parts: [tok] };
-      } else {
-        currentLine.parts.push(tok);
-        currentLine.fontSize = Math.max(currentLine.fontSize, tok.fontSize);
+      let targetLine = null;
+      for (let i = lines.length - 1; i >= 0 && i >= lines.length - 6; i--) {
+        if (Math.abs(lines[i].y - tok.y) <= lineTolerance) {
+          targetLine = lines[i];
+          break;
+        }
       }
-      if (tok.hasEOL) {
-        lines.push(currentLine);
-        currentLine = null;
+      if (!targetLine) {
+        lines.push({ y: tok.y, fontSize: tok.fontSize, parts: [tok] });
+      } else {
+        targetLine.parts.push(tok);
+        targetLine.fontSize = Math.max(targetLine.fontSize, tok.fontSize);
       }
     }
-    if (currentLine) lines.push(currentLine);
+
+    // Sort lines top-to-bottom (higher PDF Y = higher on page)
+    lines.sort((a, b) => b.y - a.y);
 
     const outLines = [];
-    const headings = [];
+    const largeTextHints = new Set();
     let prevY = null;
 
     for (const line of lines) {
@@ -134,11 +175,26 @@
       for (const part of line.parts) {
         const s = part.str;
         if (!s) continue;
-        if (prevEnd !== null && part.x - prevEnd > Math.max(2, part.fontSize * 0.22) && !lineText.endsWith(' ') && !s.startsWith(' ')) {
-          lineText += ' ';
+        if (prevEnd !== null) {
+          const gap = part.x - prevEnd;
+          const isSubOrSup = part.fontSize < medianFont * 0.85 && gap < medianFont * 0.72;
+          const startsPunct = /^[.,;:!?)\]}%]/.test(s.trim());
+          const endsOpen = /[(\[{/]$/.test(lineText);
+          if (gap > Math.max(16, medianFont * 2.2) && lineText && !lineText.endsWith('| ')) {
+            lineText = lineText.trimEnd() + ' | ';
+          } else if (
+            !isSubOrSup &&
+            !startsPunct &&
+            !endsOpen &&
+            gap > Math.max(1.4, Math.min(part.fontSize, medianFont) * 0.16) &&
+            !lineText.endsWith(' ') &&
+            !s.startsWith(' ')
+          ) {
+            lineText += ' ';
+          }
         }
         lineText += s;
-        prevEnd = part.x + (s.length * part.fontSize * 0.48);
+        prevEnd = part.x + part.width;
       }
 
       const cleaned = lineText.trim();
@@ -150,15 +206,26 @@
       outLines.push(cleaned);
       prevY = line.y;
 
-      if (line.fontSize >= medianFont * 1.18 && cleaned.length >= 4 && cleaned.length <= 85 && !/[.!?]$/.test(cleaned)) {
-        headings.push(cleaned);
+      if (line.fontSize >= medianFont * 1.18 && cleaned.length >= 4 && !/[.!?]$/.test(cleaned) && !cleaned.includes(' | ')) {
+        largeTextHints.add(cleaned.replace(/-$/, '').toLowerCase());
       }
     }
 
     const finalText = cleanPageText(outLines.join('\n'));
+    const postHeadings = [];
+    for (const finalLine of finalText.split('\n')) {
+      const fl = finalLine.trim();
+      if (!fl || fl.length < 4 || fl.length > 90 || /[.!?]$/.test(fl) || fl.includes(' | ')) continue;
+      for (const hint of largeTextHints) {
+        if (fl.toLowerCase().startsWith(hint)) {
+          postHeadings.push(fl);
+          break;
+        }
+      }
+    }
     return {
       text: finalText,
-      headings: extractHeadingsFromText(finalText, headings)
+      headings: extractHeadingsFromText(finalText, postHeadings)
     };
   }
 

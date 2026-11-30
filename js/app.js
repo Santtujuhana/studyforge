@@ -3,10 +3,13 @@
 
   const StudyForge = (global.StudyForge = global.StudyForge || {});
   const Storage = StudyForge.Storage;
+  const I18n = StudyForge.I18n;
   const PdfParser = StudyForge.PdfParser;
   const LocalGen = StudyForge.LocalGenerator;
   const AiGen = StudyForge.AiGenerator;
   const SampleData = StudyForge.SampleData;
+
+  const t = (key, vars) => I18n.t(key, vars);
 
   const state = {
     view: 'library',
@@ -30,10 +33,10 @@
     // Active arena session
     activeExam: null,
     activeIndex: 0,
-    answers: {},         // questionId -> user answer
-    checkedMap: {},      // questionId -> grade result (practice mode)
-    hintsShown: {},      // questionId -> boolean
-    flagged: new Set(),  // questionId
+    answers: {},
+    checkedMap: {},
+    hintsShown: {},
+    flagged: new Set(),
     sessionStartMs: 0,
     remainingSec: 0,
     timerInterval: null,
@@ -92,12 +95,19 @@
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
-  function formatTypeLabel(t) {
-    if (t === 'mcq') return 'Multiple Choice';
-    if (t === 'tf') return 'True / False';
-    if (t === 'fill') return 'Fill in Blank';
-    if (t === 'short') return 'Short Answer';
-    return t;
+  function formatTypeLabel(type) {
+    if (type === 'mcq') return t('typeMcq');
+    if (type === 'tf') return t('typeTf');
+    if (type === 'fill') return t('typeFill');
+    if (type === 'short') return t('typeShort');
+    return type;
+  }
+
+  function formatDiffLabel(diff) {
+    if (diff === 'easy') return t('diffEasy');
+    if (diff === 'hard') return t('diffHard');
+    if (diff === 'mixed') return t('diffMixed');
+    return t('diffMedium');
   }
 
   function computeGradeLetter(pct) {
@@ -114,20 +124,46 @@
     return 'F';
   }
 
-  // ---------- Theme & Engine UI ----------
+  // ---------- Theme, Language & Engine UI ----------
   function applyTheme(theme) {
-    const t = theme === 'dark' ? 'dark' : 'light';
-    document.documentElement.setAttribute('data-theme', t);
+    const th = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', th);
     const lbl = $('theme-toggle-label');
-    if (lbl) lbl.textContent = t === 'dark' ? 'Light Mode' : 'Dark Mode';
+    if (lbl) lbl.textContent = th === 'dark' ? t('lightMode') : t('darkMode');
     const metaTheme = $('meta-theme-color');
-    if (metaTheme) metaTheme.setAttribute('content', t === 'dark' ? '#0B1120' : '#4F46E5');
+    if (metaTheme) metaTheme.setAttribute('content', th === 'dark' ? '#0B1120' : '#4F46E5');
   }
 
   function toggleTheme() {
     const next = state.settings.theme === 'dark' ? 'light' : 'dark';
     state.settings = Storage.saveSettings({ theme: next });
     applyTheme(next);
+  }
+
+  function applyUiLanguage(lang) {
+    const chosen = lang === 'fi' ? 'fi' : 'en';
+    I18n.setLanguage(chosen);
+    document.querySelectorAll('.lang-btn[data-ui-lang]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.uiLang === chosen);
+    });
+    applyTheme(state.settings.theme);
+    updateEngineBadges();
+    updateCreateModeUi();
+
+    const iosBannerText = $('install-banner-text');
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+    if (iosBannerText && isIos) {
+      iosBannerText.textContent = t('installIosText');
+    }
+
+    if (state.view === 'library') renderLibrary();
+    else if (state.view === 'create') renderCreateView();
+    else if (state.view === 'history') renderHistoryView();
+    else if (state.view === 'arena') {
+      if (state.activeExam) renderActiveQuestion();
+      else if (state.activeAttempt && state.activeResultsExam) renderResultsView();
+      else if (state.flashcards.length) renderFlashcards();
+    }
   }
 
   function isAiConfigured() {
@@ -150,16 +186,16 @@
           ? 'OpenAI'
           : 'Custom AI';
       if (dot) dot.className = 'engine-status-dot ai';
-      if (txt) txt.textContent = `${label} Ready`;
+      if (txt) txt.textContent = t('engineAiReady', { label });
       if (badge) {
-        badge.textContent = 'Ready';
+        badge.textContent = t('readyTag');
         badge.classList.add('ready');
       }
     } else {
       if (dot) dot.className = 'engine-status-dot local';
-      if (txt) txt.textContent = 'Smart Local Engine';
+      if (txt) txt.textContent = t('engineLocalShort');
       if (badge) {
-        badge.textContent = 'Configure';
+        badge.textContent = t('configureTag');
         badge.classList.remove('ready');
       }
     }
@@ -204,7 +240,7 @@
     const pillsWrap = $('subject-filter-pills');
     const toolbar = $('library-toolbar');
     const createBtn = $('btn-create-from-selected');
-    const countSpan = $('selected-doc-count');
+    const createLbl = $('create-selected-label');
 
     const subjects = ['ALL'];
     const seenSub = new Set();
@@ -217,7 +253,7 @@
     }
 
     pillsWrap.innerHTML = subjects.map((s) => {
-      const label = s === 'ALL' ? 'All Subjects' : escapeHtml(s);
+      const label = s === 'ALL' ? t('allSubjects') : escapeHtml(s);
       const active = state.librarySubjectFilter === s ? 'active' : '';
       return `<button class="pill ${active}" data-subject="${escapeHtml(s)}">${label}</button>`;
     }).join('');
@@ -244,7 +280,6 @@
     empty.classList.toggle('hidden', state.documents.length > 0);
     grid.classList.toggle('hidden', state.documents.length === 0);
 
-    // Prune deleted docs from selection
     const validIds = new Set(state.documents.map((d) => d.id));
     for (const id of Array.from(state.selectedDocIds)) {
       if (!validIds.has(id)) state.selectedDocIds.delete(id);
@@ -252,22 +287,23 @@
 
     if (state.selectedDocIds.size > 0) {
       createBtn.classList.remove('hidden');
-      countSpan.textContent = String(state.selectedDocIds.size);
+      if (createLbl) createLbl.textContent = t('createSelected', { n: state.selectedDocIds.size });
     } else {
       createBtn.classList.add('hidden');
     }
 
     if (!filtered.length && state.documents.length > 0) {
-      grid.innerHTML = `<div class="card" style="grid-column:1/-1;text-align:center;">No documents match your filter.</div>`;
+      grid.innerHTML = `<div class="card" style="grid-column:1/-1;text-align:center;">${escapeHtml(t('noMatchingDocs'))}</div>`;
       return;
     }
 
     grid.innerHTML = filtered.map((doc) => {
       const isSelected = state.selectedDocIds.has(doc.id);
-      const topicsHtml = (doc.topics || []).slice(0, 4).map((t) => `<span class="topic-chip">${escapeHtml(t)}</span>`).join('');
+      const topicsHtml = (doc.topics || []).slice(0, 4).map((tp) => `<span class="topic-chip">${escapeHtml(tp)}</span>`).join('');
       const warnHtml = doc.warning === 'SCANNED_PDF'
-        ? `<div class="topic-chip" style="background:var(--warning-soft);color:var(--warning-ink);">Low/No selectable text (scanned PDF?)</div>`
+        ? `<div class="topic-chip" style="background:var(--warning-soft);color:var(--warning-ink);">${escapeHtml(t('scannedWarning'))}</div>`
         : '';
+      const pageLabel = doc.pageCount === 1 ? t('pageWord') : t('pagesWord');
 
       return `
         <article class="doc-card ${isSelected ? 'selected' : ''}" data-doc-id="${escapeHtml(doc.id)}">
@@ -279,15 +315,15 @@
             <span class="subject-badge">${escapeHtml(doc.subject || 'General')}</span>
           </div>
           <div class="doc-meta">
-            <span>${doc.pageCount || 1} page${doc.pageCount === 1 ? '' : 's'}</span>
-            <span>${(doc.wordCount || 0).toLocaleString()} words</span>
+            <span>${doc.pageCount || 1} ${escapeHtml(pageLabel)}</span>
+            <span>${(doc.wordCount || 0).toLocaleString()} ${escapeHtml(t('wordsWord'))}</span>
             <span>${formatBytes(doc.fileSize)}</span>
           </div>
-          <div class="doc-topics">${warnHtml}${topicsHtml || '<span class="topic-chip">Ready for study</span>'}</div>
+          <div class="doc-topics">${warnHtml}${topicsHtml || `<span class="topic-chip">${escapeHtml(t('readyForStudy'))}</span>`}</div>
           <div class="doc-card-actions">
-            <button class="btn btn-ghost btn-xs btn-preview-doc" data-id="${escapeHtml(doc.id)}">Preview</button>
+            <button class="btn btn-ghost btn-xs btn-preview-doc" data-id="${escapeHtml(doc.id)}">${escapeHtml(t('previewBtn'))}</button>
             <div class="inline-actions">
-              <button class="btn btn-secondary btn-xs btn-quick-quiz" data-id="${escapeHtml(doc.id)}">Make Test</button>
+              <button class="btn btn-secondary btn-xs btn-quick-quiz" data-id="${escapeHtml(doc.id)}">${escapeHtml(t('makeTestBtn'))}</button>
               <button class="btn btn-ghost btn-xs btn-delete-doc" data-id="${escapeHtml(doc.id)}" title="Delete">&times;</button>
             </div>
           </div>
@@ -328,7 +364,7 @@
     state.createSelectedDocIds.delete(id);
     await reloadData();
     renderLibrary();
-    showToast('Document removed from library.', 'success');
+    showToast(t('toastDocRemoved'), 'success');
   }
 
   async function handleFileUploads(fileList) {
@@ -358,10 +394,10 @@
         added++;
 
         if (parsed.warning === 'SCANNED_PDF') {
-          showToast(`"${file.name}" looks like a scanned/image PDF with very little selectable text.`, 'warning');
+          showToast(`"${file.name}": ${t('scannedWarning')}`, 'warning');
         }
       } catch (err) {
-        showToast(`Failed to read ${file.name}: ${err.message}`, 'error');
+        showToast(`${file.name}: ${err.message}`, 'error');
       }
     }
 
@@ -373,7 +409,7 @@
       await reloadData();
       renderLibrary();
       suggestExamTitle();
-      showToast(`Added ${added} study file${added > 1 ? 's' : ''} to your library!`, 'success');
+      showToast(`${added} PDF / file added!`, 'success');
     }
   }
 
@@ -387,7 +423,7 @@
     suggestExamTitle();
     if (state.view === 'library') renderLibrary();
     if (state.view === 'create') renderCreateView();
-    showToast('Loaded Biology & History sample study PDFs!', 'success');
+    showToast(t('toastSamplesLoaded'), 'success');
   }
 
   // ---------- Document Preview Modal ----------
@@ -397,16 +433,16 @@
     state.previewDocId = docId;
 
     $('modal-doc-title').textContent = doc.name;
-    $('modal-doc-meta').textContent = `${doc.pageCount} pages · ${(doc.wordCount || 0).toLocaleString()} words · ${formatBytes(doc.fileSize)}`;
+    $('modal-doc-meta').textContent = `${doc.pageCount} ${t('pagesWord')} · ${(doc.wordCount || 0).toLocaleString()} ${t('wordsWord')} · ${formatBytes(doc.fileSize)}`;
     $('preview-subject-edit').value = doc.subject || 'General';
 
     const topicsEl = $('preview-topics');
-    topicsEl.innerHTML = (doc.topics || []).map((t) => `<span class="topic-chip">${escapeHtml(t)}</span>`).join('');
+    topicsEl.innerHTML = (doc.topics || []).map((tp) => `<span class="topic-chip">${escapeHtml(tp)}</span>`).join('');
 
     const pagesList = $('preview-pages-list');
     pagesList.innerHTML = (doc.pages || []).map((p) => `
       <div class="preview-page-card">
-        <div class="preview-page-title">Page ${p.pageNum}${p.headings && p.headings[0] ? ` — ${escapeHtml(p.headings[0])}` : ''}</div>
+        <div class="preview-page-title">${escapeHtml(t('pageLabel'))} ${p.pageNum}${p.headings && p.headings[0] ? ` — ${escapeHtml(p.headings[0])}` : ''}</div>
         <div class="preview-page-text">${escapeHtml(p.text || '(No text extracted on this page)')}</div>
       </div>
     `).join('');
@@ -423,12 +459,13 @@
       titleInput.value = '';
       return;
     }
+    const suffix = I18n.getLanguage() === 'fi' ? 'Koe' : 'Test';
     if (selected.length === 1) {
       const clean = selected[0].name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
-      titleInput.value = `${clean} Test`;
+      titleInput.value = `${clean} ${suffix}`;
     } else {
       const subjects = Array.from(new Set(selected.map((d) => d.subject || 'Study')));
-      titleInput.value = `${subjects.slice(0, 2).join(' & ')} Combined Exam`;
+      titleInput.value = `${subjects.slice(0, 2).join(' & ')} ${suffix}`;
     }
   }
 
@@ -451,6 +488,13 @@
       suggestExamTitle();
     }
 
+    const qLangSelect = $('create-question-language');
+    if (qLangSelect && state.settings.outputLanguage) {
+      if (['auto', 'English', 'Finnish'].includes(state.settings.outputLanguage)) {
+        qLangSelect.value = state.settings.outputLanguage;
+      }
+    }
+
     emptyEl.classList.toggle('hidden', state.documents.length > 0);
     listEl.classList.toggle('hidden', state.documents.length === 0);
 
@@ -463,13 +507,13 @@
             <input type="checkbox" class="create-doc-cb" data-id="${escapeHtml(doc.id)}" ${checked ? 'checked' : ''} />
             <div>
               <div class="source-item-name">${escapeHtml(doc.name)}</div>
-              <div class="source-item-meta">${escapeHtml(doc.subject || 'General')} · ${doc.pageCount} pages · ${doc.wordCount.toLocaleString()} words</div>
+              <div class="source-item-meta">${escapeHtml(doc.subject || 'General')} · ${doc.pageCount} ${escapeHtml(t('pagesWord'))} · ${doc.wordCount.toLocaleString()} ${escapeHtml(t('wordsWord'))}</div>
             </div>
           </label>
           ${doc.pageCount > 1 ? `
             <div class="source-range-row">
-              <span>Pages:</span>
-              <input type="text" class="page-range-input" data-id="${escapeHtml(doc.id)}" placeholder="All (1-${doc.pageCount})" value="${escapeHtml(rangeVal)}" />
+              <span>${escapeHtml(t('pagesWord'))}:</span>
+              <input type="text" class="page-range-input" data-id="${escapeHtml(doc.id)}" placeholder="1-${doc.pageCount}" value="${escapeHtml(rangeVal)}" />
             </div>
           ` : ''}
         </div>
@@ -504,15 +548,17 @@
     $('time-limit-group').classList.toggle('hidden', !isTimed);
 
     const lbl = $('btn-generate-label');
-    if (isFlash) lbl.textContent = 'Generate Flashcards Deck';
-    else if (isTimed) lbl.textContent = 'Start Timed Exam';
-    else lbl.textContent = 'Generate Practice Quiz';
+    if (lbl) {
+      if (isFlash) lbl.textContent = t('btnGenFlash');
+      else if (isTimed) lbl.textContent = t('btnGenExam');
+      else lbl.textContent = t('btnGenPractice');
+    }
   }
 
   async function generateStudySession() {
     const selectedDocs = state.documents.filter((d) => state.createSelectedDocIds.has(d.id));
     if (!selectedDocs.length) {
-      showToast('Please select at least one PDF first.', 'warning');
+      showToast(t('toastSelectPdfFirst'), 'warning');
       return;
     }
 
@@ -525,32 +571,36 @@
 
     const types = Array.from(document.querySelectorAll('#type-selector input:checked')).map((el) => el.value);
     if (state.mode !== 'flashcards' && !types.length) {
-      showToast('Select at least one question type.', 'warning');
+      showToast(t('toastSelectTypeFirst'), 'warning');
       return;
     }
 
     if (state.engine === 'ai' && !isAiConfigured()) {
-      showToast('Please configure an AI API key in Settings, or switch to Smart Local Engine.', 'warning');
+      showToast('Configure an AI API key in Settings, or switch to Smart Local Engine.', 'warning');
       openSettingsModal();
       return;
     }
 
+    const chosenLanguage = ($('create-question-language') && $('create-question-language').value) || state.settings.outputLanguage || 'auto';
+    state.settings = Storage.saveSettings({ outputLanguage: chosenLanguage });
+
     const genBtn = $('btn-generate-exam');
     const prevLabel = $('btn-generate-label').textContent;
     genBtn.disabled = true;
-    $('btn-generate-label').textContent = state.engine === 'ai' ? 'AI is writing questions...' : 'Building your test...';
+    $('btn-generate-label').textContent = state.engine === 'ai' ? t('btnGeneratingAi') : t('btnGeneratingLocal');
 
     try {
-      const title = ($('exam-title-input').value || '').trim() || `${selectedDocs[0].name} Study Session`;
+      const title = ($('exam-title-input').value || '').trim() || `${selectedDocs[0].name}`;
 
       if (state.mode === 'flashcards') {
+        const aiSettings = Object.assign({}, state.settings, { outputLanguage: chosenLanguage });
         const cards = state.engine === 'ai'
-          ? await AiGen.generateFlashcards(selectedDocs, { count: state.questionCount, pageFilters }, state.settings)
-          : LocalGen.generateFlashcards(selectedDocs, { count: state.questionCount, pageFilters });
+          ? await AiGen.generateFlashcards(selectedDocs, { count: state.questionCount, pageFilters }, aiSettings)
+          : LocalGen.generateFlashcards(selectedDocs, { count: state.questionCount, pageFilters, language: chosenLanguage });
 
         startFlashcardsSession(title, cards);
         switchView('arena');
-        showToast(`Created ${cards.length} flashcards!`, 'success');
+        showToast(`${cards.length} flashcards!`, 'success');
         return;
       }
 
@@ -558,11 +608,13 @@
         count: state.questionCount,
         difficulty: state.difficulty,
         types,
-        pageFilters
+        pageFilters,
+        language: chosenLanguage
       };
 
+      const aiSettings = Object.assign({}, state.settings, { outputLanguage: chosenLanguage });
       const questions = state.engine === 'ai'
-        ? await AiGen.generateQuestions(selectedDocs, options, state.settings)
+        ? await AiGen.generateQuestions(selectedDocs, options, aiSettings)
         : LocalGen.generateQuestions(selectedDocs, options);
 
       const timeLimitMin = state.mode === 'exam' ? parseInt($('time-limit-select').value, 10) || 15 : 0;
@@ -578,7 +630,8 @@
           count: questions.length,
           difficulty: state.difficulty,
           types,
-          timeLimitMin
+          timeLimitMin,
+          language: chosenLanguage
         },
         questions,
         createdAt: Date.now(),
@@ -590,7 +643,7 @@
       await reloadData();
       startExamSession(exam);
       switchView('arena');
-      showToast(`Generated ${questions.length} questions!`, 'success');
+      showToast(`${questions.length} questions ready!`, 'success');
     } catch (err) {
       showToast(err.message || 'Could not generate test.', 'error');
     } finally {
@@ -635,7 +688,6 @@
         updateTimerDom();
         if (state.remainingSec <= 0) {
           stopTimer();
-          showToast('Time is up! Submitting your exam...', 'warning');
           finalizeExamAttempt();
         }
       }, 1000);
@@ -704,18 +756,18 @@
       <div class="arena-topbar">
         <div class="arena-title-block">
           <div class="arena-title">${escapeHtml(exam.title)}</div>
-          <div class="arena-sub">${isPractice ? 'Practice Quiz' : 'Timed Exam'} · ${answeredCount}/${questions.length} answered</div>
+          <div class="arena-sub">${escapeHtml(isPractice ? t('modePracticeTitle') : t('modeExamTitle'))} · ${escapeHtml(t('answeredProgress', { a: answeredCount, t: questions.length }))}</div>
         </div>
         <div class="arena-progress-wrap">
           <div class="arena-progress-label">
-            <span>Question ${state.activeIndex + 1} of ${questions.length}</span>
+            <span>${escapeHtml(t('questionOf', { i: state.activeIndex + 1, t: questions.length }))}</span>
             <span>${pct}%</span>
           </div>
           <div class="progress-bar-track"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
         </div>
         <div class="inline-actions">
           ${timerHtml}
-          <button class="btn btn-primary btn-sm" id="btn-arena-finish">${isPractice ? 'Finish & View Summary' : 'Submit Exam'}</button>
+          <button class="btn btn-primary btn-sm" id="btn-arena-finish">${escapeHtml(isPractice ? t('finishViewSummary') : t('submitExamBtn'))}</button>
         </div>
       </div>
     `;
@@ -741,8 +793,9 @@
         }).join('')}
       </div>`;
     } else if (q.type === 'tf') {
+      const tfOpts = (q.options && q.options.length === 2) ? q.options : ['True', 'False'];
       inputHtml = `<div class="tf-grid">
-        ${['True', 'False'].map((opt) => {
+        ${tfOpts.map((opt, idx) => {
           let cls = '';
           if (checkResult) {
             if (opt === q.correctAnswer) cls = 'correct';
@@ -750,39 +803,40 @@
           } else if (userAns === opt) {
             cls = 'selected';
           }
+          const badge = (opt === 'True' || opt === 'False') ? opt[0] : String(idx + 1);
           return `
-            <button type="button" class="option-btn ${cls}" data-tf-val="${opt}" ${checkResult ? 'disabled' : ''}>
-              <span class="option-key">${opt[0]}</span>
-              <span>${opt}</span>
+            <button type="button" class="option-btn ${cls}" data-tf-val="${escapeHtml(opt)}" ${checkResult ? 'disabled' : ''}>
+              <span class="option-key">${badge}</span>
+              <span>${escapeHtml(opt)}</span>
             </button>
           `;
         }).join('')}
       </div>`;
     } else if (q.type === 'fill') {
       inputHtml = `
-        <input type="text" id="arena-fill-input" class="input fill-input" placeholder="Type the missing term or answer..." value="${escapeHtml(userAns)}" ${checkResult ? 'disabled' : ''} autocomplete="off" />
+        <input type="text" id="arena-fill-input" class="input fill-input" placeholder="${escapeHtml(t('fillPlaceholder'))}" value="${escapeHtml(userAns)}" ${checkResult ? 'disabled' : ''} autocomplete="off" />
       `;
     } else if (q.type === 'short') {
       inputHtml = `
-        <textarea id="arena-short-input" class="input short-textarea" placeholder="Write a concise explanation in your own words..." ${checkResult ? 'disabled' : ''}>${escapeHtml(userAns)}</textarea>
+        <textarea id="arena-short-input" class="input short-textarea" placeholder="${escapeHtml(t('shortPlaceholder'))}" ${checkResult ? 'disabled' : ''}>${escapeHtml(userAns)}</textarea>
       `;
     }
 
     const hintHtml = state.hintsShown[q.id] && q.hint
-      ? `<div class="hint-box"><strong>Hint:</strong> ${escapeHtml(q.hint)}</div>`
+      ? `<div class="hint-box"><strong>${escapeHtml(t('hintPrefix'))}</strong> ${escapeHtml(q.hint)}</div>`
       : '';
 
     const feedbackHtml = checkResult ? `
       <div class="feedback-box ${checkResult.status}">
-        <div class="feedback-title">${checkResult.status === 'correct' ? 'Correct!' : checkResult.status === 'partial' ? 'Partially Correct' : 'Not Quite'} — ${escapeHtml(checkResult.feedback)}</div>
+        <div class="feedback-title">${escapeHtml(checkResult.status === 'correct' ? t('feedbackCorrect') : checkResult.status === 'partial' ? t('feedbackPartial') : t('feedbackWrong'))} — ${escapeHtml(checkResult.feedback)}</div>
         <div class="feedback-explanation">${escapeHtml(q.explanation || q.correctAnswer)}</div>
-        <div class="source-citation">Source: ${escapeHtml(q.sourceDocName)} · Page ${q.sourcePage || 1}</div>
+        <div class="source-citation">${escapeHtml(t('sourceLabel'))}: ${escapeHtml(q.sourceDocName)} · ${escapeHtml(t('pageLabel'))} ${q.sourcePage || 1}</div>
       </div>
     ` : '';
 
     const navGridHtml = `
       <aside class="navigator-card">
-        <h3>Question Navigator</h3>
+        <h3>${escapeHtml(t('navigatorTitle'))}</h3>
         <div class="nav-grid">
           ${questions.map((item, idx) => {
             const isCurr = idx === state.activeIndex;
@@ -792,9 +846,9 @@
           }).join('')}
         </div>
         <div class="nav-legend">
-          <div class="legend-row"><span class="legend-dot" style="background:var(--accent-soft);border:1px solid var(--accent);"></span> Answered</div>
-          <div class="legend-row"><span class="legend-dot" style="background:var(--surface-2);border:1px solid var(--border);"></span> Unanswered</div>
-          <div class="legend-row"><span class="legend-dot" style="background:var(--warning);"></span> Flagged for review</div>
+          <div class="legend-row"><span class="legend-dot" style="background:var(--accent-soft);border:1px solid var(--accent);"></span> ${escapeHtml(t('legendAnswered'))}</div>
+          <div class="legend-row"><span class="legend-dot" style="background:var(--surface-2);border:1px solid var(--border);"></span> ${escapeHtml(t('legendUnanswered'))}</div>
+          <div class="legend-row"><span class="legend-dot" style="background:var(--warning);"></span> ${escapeHtml(t('legendFlagged'))}</div>
         </div>
       </aside>
     `;
@@ -808,11 +862,11 @@
           <div class="question-meta-row">
             <div class="q-badges">
               <span class="q-badge">Q${state.activeIndex + 1}</span>
-              <span class="q-badge type">${formatTypeLabel(q.type)}</span>
-              <span class="q-badge diff-${escapeHtml(q.difficulty || 'medium')}">${escapeHtml(q.difficulty || 'medium')}</span>
+              <span class="q-badge type">${escapeHtml(formatTypeLabel(q.type))}</span>
+              <span class="q-badge diff-${escapeHtml(q.difficulty || 'medium')}">${escapeHtml(formatDiffLabel(q.difficulty || 'medium'))}</span>
             </div>
             <button type="button" class="flag-btn ${isFlagged ? 'flagged' : ''}" id="btn-flag-question">
-              ${isFlagged ? 'Flagged' : 'Flag for Review'}
+              ${escapeHtml(isFlagged ? t('flaggedBtn') : t('flagBtn'))}
             </button>
           </div>
 
@@ -823,14 +877,14 @@
 
           <div class="question-footer">
             <div class="inline-actions">
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-prev-q" ${state.activeIndex === 0 ? 'disabled' : ''}>&larr; Previous</button>
-              ${q.hint && !state.hintsShown[q.id] && !checkResult ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-show-hint">Show Hint</button>` : ''}
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-prev-q" ${state.activeIndex === 0 ? 'disabled' : ''}>&larr; ${escapeHtml(t('prevBtn'))}</button>
+              ${q.hint && !state.hintsShown[q.id] && !checkResult ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-show-hint">${escapeHtml(t('showHintBtn'))}</button>` : ''}
             </div>
             <div class="inline-actions">
-              ${isPractice && !checkResult ? `<button type="button" class="btn btn-primary" id="btn-check-answer">Check Answer</button>` : ''}
+              ${isPractice && !checkResult ? `<button type="button" class="btn btn-primary" id="btn-check-answer">${escapeHtml(t('checkAnswerBtn'))}</button>` : ''}
               ${!isLast
-                ? `<button type="button" class="btn ${isPractice && !checkResult ? 'btn-secondary' : 'btn-primary'}" id="btn-next-q">Next &rarr;</button>`
-                : `<button type="button" class="btn btn-success" id="btn-finish-last">${isPractice ? 'Finish Quiz' : 'Review & Submit'}</button>`
+                ? `<button type="button" class="btn ${isPractice && !checkResult ? 'btn-secondary' : 'btn-primary'}" id="btn-next-q">${escapeHtml(t('nextBtn'))} &rarr;</button>`
+                : `<button type="button" class="btn btn-success" id="btn-finish-last">${escapeHtml(isPractice ? t('finishQuizBtn') : t('reviewSubmitBtn'))}</button>`
               }
             </div>
           </div>
@@ -839,7 +893,6 @@
       </div>
     `;
 
-    // Bind question interactions
     container.querySelectorAll('[data-option-idx]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const idx = parseInt(btn.dataset.optionIdx, 10);
@@ -931,10 +984,10 @@
     const q = state.activeExam.questions[state.activeIndex];
     const ans = state.answers[q.id];
     if (ans === undefined || String(ans).trim() === '') {
-      showToast('Select or type an answer first.', 'warning');
+      showToast(t('toastEnterAnswerFirst'), 'warning');
       return;
     }
-    state.checkedMap[q.id] = LocalGen.gradeAnswer(q, ans);
+    state.checkedMap[q.id] = LocalGen.gradeAnswer(q, ans, I18n.getLanguage());
     persistExamProgress();
     renderActiveQuestion();
   }
@@ -946,10 +999,10 @@
     const flaggedCount = state.flagged.size;
 
     $('confirm-submit-body').innerHTML = `
-      <p>Ready to finish and grade <strong>${escapeHtml(state.activeExam.title)}</strong>?</p>
-      <div class="mini-stat" style="margin-bottom:8px;">Answered: <strong>${answered} / ${questions.length}</strong></div>
-      ${unanswered > 0 ? `<div class="mini-stat" style="margin-bottom:8px;color:var(--danger-ink);background:var(--danger-soft);">Unanswered: <strong>${unanswered}</strong></div>` : ''}
-      ${flaggedCount > 0 ? `<div class="mini-stat" style="color:var(--warning-ink);background:var(--warning-soft);">Flagged for review: <strong>${flaggedCount}</strong></div>` : ''}
+      <p>${escapeHtml(t('submitConfirmIntro', { title: state.activeExam.title }))}</p>
+      <div class="mini-stat" style="margin-bottom:8px;"><strong>${escapeHtml(t('submitAnsweredCount', { a: answered, t: questions.length }))}</strong></div>
+      ${unanswered > 0 ? `<div class="mini-stat" style="margin-bottom:8px;color:var(--danger-ink);background:var(--danger-soft);"><strong>${escapeHtml(t('submitUnansweredCount', { n: unanswered }))}</strong></div>` : ''}
+      ${flaggedCount > 0 ? `<div class="mini-stat" style="color:var(--warning-ink);background:var(--warning-soft);"><strong>${escapeHtml(t('submitFlaggedCount', { n: flaggedCount }))}</strong></div>` : ''}
     `;
     openModal('modal-confirm-submit');
   }
@@ -969,7 +1022,7 @@
 
     for (const q of questions) {
       const userAns = state.answers[q.id] || '';
-      const res = state.checkedMap[q.id] || LocalGen.gradeAnswer(q, userAns);
+      const res = state.checkedMap[q.id] || LocalGen.gradeAnswer(q, userAns, I18n.getLanguage());
       gradedAnswers[q.id] = {
         userAnswer: userAns,
         isCorrect: res.isCorrect,
@@ -1070,6 +1123,8 @@
     const container = $('arena-results');
     container.classList.toggle('print-hide-answers', state.printHideAnswers);
 
+    const summaryMsg = pct >= 80 ? t('resultsGreat') : pct >= 60 ? t('resultsSolid') : t('resultsPractice');
+
     container.innerHTML = `
       <div class="card results-hero">
         <div class="score-ring-wrap">
@@ -1081,50 +1136,50 @@
           </svg>
           <div class="score-ring-center">
             <div class="score-pct">${pct}%</div>
-            <div class="score-grade">Grade ${grade}</div>
+            <div class="score-grade">${escapeHtml(t('gradeLabel', { g: grade }))}</div>
           </div>
         </div>
 
         <div class="results-summary">
           <h2>${escapeHtml(exam.title)}</h2>
-          <div class="subtitle">${pct >= 80 ? 'Great mastery! Keep reinforcing any tricky topics.' : pct >= 60 ? 'Solid progress! Review the missed explanations below.' : 'Good practice run — focus on the missed concepts and try again.'}</div>
+          <div class="subtitle">${escapeHtml(summaryMsg)}</div>
           <div class="results-stats-row">
-            <div class="mini-stat"><div class="mini-stat-label">Correct</div><div class="mini-stat-val">${attempt.correctCount} / ${attempt.totalCount}</div></div>
-            <div class="mini-stat"><div class="mini-stat-label">Time Spent</div><div class="mini-stat-val">${formatDuration(attempt.durationSec)}</div></div>
-            <div class="mini-stat"><div class="mini-stat-label">Mode</div><div class="mini-stat-val">${attempt.mode === 'exam' ? 'Timed Exam' : 'Practice'}</div></div>
+            <div class="mini-stat"><div class="mini-stat-label">${escapeHtml(t('correctStat'))}</div><div class="mini-stat-val">${attempt.correctCount} / ${attempt.totalCount}</div></div>
+            <div class="mini-stat"><div class="mini-stat-label">${escapeHtml(t('timeSpentStat'))}</div><div class="mini-stat-val">${formatDuration(attempt.durationSec)}</div></div>
+            <div class="mini-stat"><div class="mini-stat-label">${escapeHtml(t('modeStat'))}</div><div class="mini-stat-val">${escapeHtml(attempt.mode === 'exam' ? t('modeExamTitle') : t('modePracticeTitle'))}</div></div>
           </div>
         </div>
 
         <div class="results-actions no-print">
-          ${missedQuestions.length > 0 ? `<button class="btn btn-primary" id="btn-retake-missed">Retake Missed (${missedQuestions.length})</button>` : ''}
-          <button class="btn btn-secondary" id="btn-retake-full">Retake Full Test</button>
-          <button class="btn btn-ghost" id="btn-results-new-exam">Create New Exam</button>
+          ${missedQuestions.length > 0 ? `<button class="btn btn-primary" id="btn-retake-missed">${escapeHtml(t('retakeMissed', { n: missedQuestions.length }))}</button>` : ''}
+          <button class="btn btn-secondary" id="btn-retake-full">${escapeHtml(t('retakeFull'))}</button>
+          <button class="btn btn-ghost" id="btn-results-new-exam">${escapeHtml(t('createNewExam'))}</button>
         </div>
       </div>
 
       <div class="breakdown-grid no-print">
         <div class="card">
-          <div class="card-header"><h2>By Question Type</h2></div>
+          <div class="card-header"><h2>${escapeHtml(t('byTypeTitle'))}</h2></div>
           ${renderBreakdownRows(attempt.breakdownByType, formatTypeLabel)}
         </div>
         <div class="card">
-          <div class="card-header"><h2>By Source Document</h2></div>
+          <div class="card-header"><h2>${escapeHtml(t('byDocTitle'))}</h2></div>
           ${renderBreakdownRows(attempt.breakdownByDoc)}
         </div>
       </div>
 
       <div class="review-toolbar no-print">
         <div class="subject-pills">
-          <button class="pill ${state.reviewFilter === 'all' ? 'active' : ''}" data-rev-filter="all">All (${exam.questions.length})</button>
-          <button class="pill ${state.reviewFilter === 'wrong' ? 'active' : ''}" data-rev-filter="wrong">Missed (${missedQuestions.length})</button>
-          <button class="pill ${state.reviewFilter === 'flagged' ? 'active' : ''}" data-rev-filter="flagged">Flagged</button>
+          <button class="pill ${state.reviewFilter === 'all' ? 'active' : ''}" data-rev-filter="all">${escapeHtml(t('filterAll', { n: exam.questions.length }))}</button>
+          <button class="pill ${state.reviewFilter === 'wrong' ? 'active' : ''}" data-rev-filter="wrong">${escapeHtml(t('filterMissed', { n: missedQuestions.length }))}</button>
+          <button class="pill ${state.reviewFilter === 'flagged' ? 'active' : ''}" data-rev-filter="flagged">${escapeHtml(t('filterFlagged'))}</button>
         </div>
-        <div class="inline-actions">
+        <div class="inline-actions wrap">
           <label class="inline-actions" style="font-size:0.84rem;cursor:pointer;">
             <input type="checkbox" id="cb-print-blank" ${state.printHideAnswers ? 'checked' : ''} />
-            <span>Hide answers when printing</span>
+            <span>${escapeHtml(t('hideAnswersPrint'))}</span>
           </label>
-          <button class="btn btn-secondary btn-sm" id="btn-print-exam">Print / Save PDF</button>
+          <button class="btn btn-secondary btn-sm" id="btn-print-exam">${escapeHtml(t('printSavePdf'))}</button>
         </div>
       </div>
 
@@ -1133,7 +1188,7 @@
           const idx = exam.questions.indexOf(q);
           const a = attempt.answers[q.id] || {};
           const statusCls = a.status === 'correct' ? 'is-correct' : a.status === 'partial' ? 'is-partial' : 'is-wrong';
-          const statusText = a.status === 'correct' ? 'Correct' : a.status === 'partial' ? 'Partial Credit' : 'Incorrect';
+          const statusText = a.status === 'correct' ? t('statusCorrect') : a.status === 'partial' ? t('statusPartial') : t('statusIncorrect');
           const canSelfGrade = q.type === 'short' && !a.isCorrect;
 
           return `
@@ -1141,32 +1196,32 @@
               <div class="question-meta-row">
                 <div class="q-badges">
                   <span class="q-badge">Q${idx + 1}</span>
-                  <span class="q-badge type">${formatTypeLabel(q.type)}</span>
-                  <span class="q-badge q-result-badge">${statusText}</span>
+                  <span class="q-badge type">${escapeHtml(formatTypeLabel(q.type))}</span>
+                  <span class="q-badge q-result-badge">${escapeHtml(statusText)}</span>
                 </div>
-                <span class="source-citation">${escapeHtml(q.sourceDocName)} · Page ${q.sourcePage || 1}</span>
+                <span class="source-citation">${escapeHtml(q.sourceDocName)} · ${escapeHtml(t('pageLabel'))} ${q.sourcePage || 1}</span>
               </div>
               <div style="font-weight:600;margin-bottom:8px;">${escapeHtml(q.prompt).replace(/\n/g, '<br>')}</div>
               <div class="review-answer-compare">
                 <div class="answer-box">
-                  <div class="answer-box-label">Your Answer</div>
-                  <div>${a.userAnswer ? escapeHtml(a.userAnswer) : '<em style="color:var(--text-subtle);">Unanswered</em>'}</div>
+                  <div class="answer-box-label">${escapeHtml(t('yourAnswer'))}</div>
+                  <div>${a.userAnswer ? escapeHtml(a.userAnswer) : `<em style="color:var(--text-subtle);">${escapeHtml(t('unansweredLabel'))}</em>`}</div>
                 </div>
                 <div class="answer-box">
-                  <div class="answer-box-label">Expected Answer</div>
+                  <div class="answer-box-label">${escapeHtml(t('expectedAnswer'))}</div>
                   <div>${escapeHtml(q.correctAnswer)}</div>
                 </div>
               </div>
               <div class="feedback-explanation" style="color:var(--text-muted);">${escapeHtml(q.explanation || '')}</div>
               ${canSelfGrade ? `
                 <div class="inline-actions no-print" style="margin-top:10px;">
-                  <button class="btn btn-secondary btn-xs btn-mark-correct" data-qid="${escapeHtml(q.id)}">Mark My Answer Correct</button>
-                  ${isAiConfigured() ? `<button class="btn btn-ghost btn-xs btn-ai-grade" data-qid="${escapeHtml(q.id)}">Grade with AI</button>` : ''}
+                  <button class="btn btn-secondary btn-xs btn-mark-correct" data-qid="${escapeHtml(q.id)}">${escapeHtml(t('markCorrectBtn'))}</button>
+                  ${isAiConfigured() ? `<button class="btn btn-ghost btn-xs btn-ai-grade" data-qid="${escapeHtml(q.id)}">${escapeHtml(t('gradeWithAiBtn'))}</button>` : ''}
                 </div>
               ` : ''}
             </div>
           `;
-        }).join('') : `<div class="card">No questions match this filter.</div>`}
+        }).join('') : `<div class="card">${escapeHtml(t('noMatchingQuestions'))}</div>`}
       </div>
     `;
 
@@ -1175,7 +1230,7 @@
       retakeMissedBtn.addEventListener('click', async () => {
         const subExam = {
           id: Storage.uid('exm'),
-          title: `${exam.title} (Missed Review)`,
+          title: `${exam.title} (${t('filterFlagged') === 'Liputetut' ? 'Kertaus' : 'Missed Review'})`,
           mode: 'practice',
           engine: exam.engine,
           sourceDocIds: exam.sourceDocIds,
@@ -1220,7 +1275,7 @@
         a.isCorrect = true;
         a.score = 1;
         a.status = 'correct';
-        a.feedback = 'Marked correct by student self-review.';
+        a.feedback = t('feedbackCorrect');
         recomputeAttemptTotals(attempt, exam);
         await Storage.attempts.save(attempt);
         await reloadData();
@@ -1235,7 +1290,7 @@
         const a = attempt.answers[qid];
         if (!q || !a) return;
         btn.disabled = true;
-        btn.textContent = 'Grading...';
+        btn.textContent = t('gradingBtn');
         try {
           const res = await AiGen.gradeShortAnswer(q, a.userAnswer, state.settings);
           a.isCorrect = res.isCorrect;
@@ -1249,7 +1304,7 @@
           showToast(res.feedback || 'AI grading complete.', 'success');
         } catch (err) {
           btn.disabled = false;
-          btn.textContent = 'Grade with AI';
+          btn.textContent = t('gradeWithAiBtn');
           showToast(err.message, 'error');
         }
       });
@@ -1296,11 +1351,11 @@
     if (!deck.length) {
       container.innerHTML = `
         <div class="empty-state">
-          <h3>All flashcards mastered!</h3>
-          <p>You marked all ${state.flashcards.length} cards as mastered.</p>
+          <h3>${escapeHtml(t('fcMasteredAllTitle'))}</h3>
+          <p>${escapeHtml(t('fcMasteredAllText', { n: state.flashcards.length }))}</p>
           <div class="inline-actions" style="justify-content:center;">
-            <button class="btn btn-primary" id="btn-fc-show-all">Review All Cards</button>
-            <button class="btn btn-secondary" id="btn-fc-exit">Create New Deck</button>
+            <button class="btn btn-primary" id="btn-fc-show-all">${escapeHtml(t('fcReviewAll'))}</button>
+            <button class="btn btn-secondary" id="btn-fc-exit">${escapeHtml(t('fcCreateNew'))}</button>
           </div>
         </div>
       `;
@@ -1321,40 +1376,40 @@
       <div class="flashcard-shell">
         <div class="arena-topbar">
           <div>
-            <div class="arena-title">${escapeHtml(state.flashcardTitle || 'Flashcards')}</div>
-            <div class="arena-sub">Card ${state.flashcardIdx + 1} of ${deck.length} · ${masteredCount}/${state.flashcards.length} mastered (${pct}%)</div>
+            <div class="arena-title">${escapeHtml(state.flashcardTitle || t('modeFlashTitle'))}</div>
+            <div class="arena-sub">${escapeHtml(t('fcCardProgress', { i: state.flashcardIdx + 1, t: deck.length, m: masteredCount, total: state.flashcards.length, pct }))}</div>
           </div>
           <div class="inline-actions">
             <label class="inline-actions" style="font-size:0.84rem;cursor:pointer;">
               <input type="checkbox" id="cb-fc-unmastered" ${state.flashcardUnmasteredOnly ? 'checked' : ''} />
-              <span>Still Learning Only</span>
+              <span>${escapeHtml(t('fcStillLearningOnly'))}</span>
             </label>
-            <button class="btn btn-secondary btn-sm" id="btn-fc-shuffle">Shuffle</button>
+            <button class="btn btn-secondary btn-sm" id="btn-fc-shuffle">${escapeHtml(t('fcShuffle'))}</button>
           </div>
         </div>
 
         <div class="flashcard-stage">
           <div class="flashcard ${state.flashcardFlipped ? 'flipped' : ''}" id="active-flashcard" tabindex="0" role="button" aria-label="Flip flashcard">
             <div class="flashcard-face">
-              <span class="flashcard-side-label">Front · Click or press Space to flip</span>
+              <span class="flashcard-side-label">${escapeHtml(t('fcFrontHint'))}</span>
               <div class="flashcard-main-text">${escapeHtml(card.front).replace(/\n/g, '<br>')}</div>
-              <div class="flashcard-citation">${escapeHtml(card.sourceDocName)} · Page ${card.sourcePage || 1}</div>
+              <div class="flashcard-citation">${escapeHtml(card.sourceDocName)} · ${escapeHtml(t('pageLabel'))} ${card.sourcePage || 1}</div>
             </div>
             <div class="flashcard-face flashcard-back">
-              <span class="flashcard-side-label">Answer</span>
+              <span class="flashcard-side-label">${escapeHtml(t('fcAnswerLabel'))}</span>
               <div class="flashcard-main-text">${escapeHtml(card.back).replace(/\n/g, '<br>')}</div>
-              <div class="flashcard-citation">${card.mastered ? 'Marked as Mastered' : 'Click to flip back'}</div>
+              <div class="flashcard-citation">${escapeHtml(card.mastered ? t('fcMarkedMastered') : t('fcFlipBack'))}</div>
             </div>
           </div>
         </div>
 
         <div class="flashcard-controls">
-          <button class="btn btn-secondary" id="btn-fc-prev">&larr; Previous</button>
+          <button class="btn btn-secondary" id="btn-fc-prev">&larr; ${escapeHtml(t('prevBtn'))}</button>
           <div class="inline-actions">
-            <button class="btn btn-danger-outline" id="btn-fc-learning">Still Learning</button>
-            <button class="btn btn-success" id="btn-fc-mastered">Mastered</button>
+            <button class="btn btn-danger-outline" id="btn-fc-learning">${escapeHtml(t('fcStillLearning'))}</button>
+            <button class="btn btn-success" id="btn-fc-mastered">${escapeHtml(t('fcMastered'))}</button>
           </div>
-          <button class="btn btn-primary" id="btn-fc-next">Next &rarr;</button>
+          <button class="btn btn-primary" id="btn-fc-next">${escapeHtml(t('nextBtn'))} &rarr;</button>
         </div>
       </div>
     `;
@@ -1424,7 +1479,7 @@
     const inProgress = state.exams.filter((e) => e.status === 'in_progress' && e.savedState);
 
     if (!inProgress.length && !state.attempts.length) {
-      list.innerHTML = `<div class="empty-state"><h3>No exam history yet</h3><p>Complete a Practice Quiz or Timed Exam to see your scores and study progress here.</p></div>`;
+      list.innerHTML = `<div class="empty-state"><h3>${escapeHtml(t('historyEmptyTitle'))}</h3><p>${escapeHtml(t('historyEmptyText'))}</p></div>`;
       return;
     }
 
@@ -1432,11 +1487,11 @@
       <div class="history-card">
         <div>
           <div style="font-weight:700;">${escapeHtml(ex.title)}</div>
-          <div class="subtitle">${ex.mode === 'exam' ? 'Timed Exam' : 'Practice Quiz'} · ${(ex.sourceDocNames || []).join(', ')}</div>
+          <div class="subtitle">${escapeHtml(ex.mode === 'exam' ? t('modeExamTitle') : t('modePracticeTitle'))} · ${escapeHtml((ex.sourceDocNames || []).join(', '))}</div>
         </div>
         <div class="inline-actions">
-          <span class="history-score-pill paused">In Progress</span>
-          <button class="btn btn-primary btn-sm btn-resume-exam" data-exam-id="${escapeHtml(ex.id)}">Resume</button>
+          <span class="history-score-pill paused">${escapeHtml(t('inProgress'))}</span>
+          <button class="btn btn-primary btn-sm btn-resume-exam" data-exam-id="${escapeHtml(ex.id)}">${escapeHtml(t('resumeBtn'))}</button>
           <button class="btn btn-ghost btn-sm btn-delete-exam" data-exam-id="${escapeHtml(ex.id)}">&times;</button>
         </div>
       </div>
@@ -1449,12 +1504,12 @@
         <div class="history-card">
           <div>
             <div style="font-weight:700;">${escapeHtml(att.examTitle)}</div>
-            <div class="subtitle">${att.mode === 'exam' ? 'Timed Exam' : 'Practice Quiz'} · ${att.correctCount}/${att.totalCount} correct · ${formatDuration(att.durationSec)} · ${escapeHtml(dateStr)}</div>
+            <div class="subtitle">${escapeHtml(att.mode === 'exam' ? t('modeExamTitle') : t('modePracticeTitle'))} · ${att.correctCount}/${att.totalCount} ${escapeHtml(t('correctStat').toLowerCase())} · ${formatDuration(att.durationSec)} · ${escapeHtml(dateStr)}</div>
           </div>
           <div class="inline-actions">
             <span class="history-score-pill ${cls}">${att.scorePct}% (${computeGradeLetter(att.scorePct)})</span>
-            <button class="btn btn-secondary btn-sm btn-view-attempt" data-att-id="${escapeHtml(att.id)}">Review</button>
-            <button class="btn btn-ghost btn-sm btn-retake-exam" data-exam-id="${escapeHtml(att.examId)}">Retake</button>
+            <button class="btn btn-secondary btn-sm btn-view-attempt" data-att-id="${escapeHtml(att.id)}">${escapeHtml(t('reviewBtn'))}</button>
+            <button class="btn btn-ghost btn-sm btn-retake-exam" data-exam-id="${escapeHtml(att.examId)}">${escapeHtml(t('retakeBtn'))}</button>
           </div>
         </div>
       `;
@@ -1542,7 +1597,7 @@
     $('setting-baseurl').value = s.customBaseUrl || 'http://localhost:11434/v1';
     $('setting-apikey').value = s.apiKey || '';
     $('setting-apikey').type = 'password';
-    $('btn-toggle-apikey').textContent = 'Show';
+    $('btn-toggle-apikey').textContent = t('showBtn');
     $('setting-model').value = s.aiModel || 'gemini-2.5-flash';
     $('setting-language').value = s.outputLanguage || 'auto';
     $('ai-test-status').textContent = '';
@@ -1552,9 +1607,16 @@
 
   // ---------- Initialization & Event Wiring ----------
   function wireEvents() {
-    // Nav clicks
     document.querySelectorAll('[data-view]').forEach((btn) => {
       btn.addEventListener('click', () => switchView(btn.dataset.view));
+    });
+
+    document.querySelectorAll('.lang-btn[data-ui-lang]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const lang = btn.dataset.uiLang;
+        state.settings = Storage.saveSettings({ uiLanguage: lang });
+        applyUiLanguage(lang);
+      });
     });
 
     $('btn-theme-toggle').addEventListener('click', toggleTheme);
@@ -1563,7 +1625,6 @@
     $('btn-mobile-settings').addEventListener('click', openSettingsModal);
     $('sidebar-engine-pill').addEventListener('click', openSettingsModal);
 
-    // Dropzone & file upload
     const dz = $('upload-dropzone');
     const fileInput = $('file-input');
     dz.addEventListener('click', () => fileInput.click());
@@ -1602,7 +1663,6 @@
       switchView('create');
     });
 
-    // Create view controls
     $('btn-select-all-docs').addEventListener('click', () => {
       state.createSelectedDocIds = new Set(state.documents.map((d) => d.id));
       suggestExamTitle();
@@ -1655,7 +1715,6 @@
 
     $('btn-generate-exam').addEventListener('click', generateStudySession);
 
-    // Modal closers
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
       btn.addEventListener('click', closeAllModals);
     });
@@ -1665,13 +1724,12 @@
       });
     });
 
-    // Settings modal actions
     $('setting-provider').addEventListener('change', syncSettingsProviderUi);
     $('btn-toggle-apikey').addEventListener('click', () => {
       const inp = $('setting-apikey');
       const show = inp.type === 'password';
       inp.type = show ? 'text' : 'password';
-      $('btn-toggle-apikey').textContent = show ? 'Hide' : 'Show';
+      $('btn-toggle-apikey').textContent = show ? t('hideBtn') : t('showBtn');
     });
 
     $('btn-save-settings').addEventListener('click', () => {
@@ -1684,7 +1742,7 @@
       });
       updateEngineBadges();
       closeAllModals();
-      showToast('Settings saved.', 'success');
+      showToast(t('toastSettingsSaved'), 'success');
     });
 
     $('btn-test-ai').addEventListener('click', async () => {
@@ -1695,10 +1753,10 @@
         apiKey: $('setting-apikey').value.trim(),
         aiModel: $('setting-model').value.trim()
       };
-      statusEl.textContent = 'Testing...';
+      statusEl.textContent = '...';
       try {
         await AiGen.testConnection(testSettings);
-        statusEl.textContent = 'Connected!';
+        statusEl.textContent = 'OK!';
         statusEl.style.color = 'var(--success)';
       } catch (err) {
         statusEl.textContent = err.message;
@@ -1727,7 +1785,7 @@
         const counts = await Storage.importAll(JSON.parse(text));
         state.settings = Storage.getSettings();
         applyTheme(state.settings.theme);
-        updateEngineBadges();
+        applyUiLanguage(state.settings.uiLanguage || 'en');
         await reloadData();
         renderLibrary();
         showToast(`Imported ${counts.documents} docs, ${counts.exams} exams, ${counts.attempts} attempts.`, 'success');
@@ -1738,7 +1796,7 @@
     });
 
     $('btn-clear-all').addEventListener('click', async () => {
-      if (!global.confirm('Delete all uploaded PDFs, saved exams, and history? This cannot be undone.')) return;
+      if (!global.confirm(t('confirmClearAll'))) return;
       await Storage.clearAllData();
       state.selectedDocIds.clear();
       state.createSelectedDocIds.clear();
@@ -1748,10 +1806,8 @@
       await reloadData();
       closeAllModals();
       switchView('library');
-      showToast('All local study data cleared.', 'success');
     });
 
-    // Document preview modal actions
     $('btn-save-doc-subject').addEventListener('click', async () => {
       const doc = state.documents.find((d) => d.id === state.previewDocId);
       if (!doc) return;
@@ -1759,7 +1815,7 @@
       await Storage.documents.save(doc);
       await reloadData();
       renderLibrary();
-      showToast('Subject updated.', 'success');
+      showToast(t('toastSubjectUpdated'), 'success');
     });
 
     $('btn-preview-delete-doc').addEventListener('click', async () => {
@@ -1778,10 +1834,8 @@
       switchView('create');
     });
 
-    // Submit exam confirm
     $('btn-confirm-submit-exam').addEventListener('click', finalizeExamAttempt);
 
-    // Keyboard shortcuts in Study Arena
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeAllModals();
       const tag = document.activeElement && document.activeElement.tagName;
@@ -1812,10 +1866,17 @@
             persistExamProgress();
             renderActiveQuestion();
           }
-        } else if (!isTyping && q && q.type === 'tf' && !checked && (e.key.toLowerCase() === 't' || e.key.toLowerCase() === 'f')) {
-          state.answers[q.id] = e.key.toLowerCase() === 't' ? 'True' : 'False';
-          persistExamProgress();
-          renderActiveQuestion();
+        } else if (!isTyping && q && q.type === 'tf' && !checked) {
+          const tfOpts = (q.options && q.options.length === 2) ? q.options : ['True', 'False'];
+          if (e.key === '1' || e.key.toLowerCase() === 't') {
+            state.answers[q.id] = tfOpts[0];
+            persistExamProgress();
+            renderActiveQuestion();
+          } else if (e.key === '2' || e.key.toLowerCase() === 'f') {
+            state.answers[q.id] = tfOpts[1];
+            persistExamProgress();
+            renderActiveQuestion();
+          }
         } else if (e.key === 'Enter' && tag !== 'TEXTAREA') {
           if (state.activeExam.mode === 'practice' && !checked && $('btn-check-answer')) {
             e.preventDefault();
@@ -1830,9 +1891,7 @@
 
   function setupPwaFeatures() {
     if ('serviceWorker' in navigator && global.location && (global.location.protocol === 'http:' || global.location.protocol === 'https:')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {
-        // Non-fatal if SW registration fails
-      });
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
 
     const banner = $('install-banner');
@@ -1868,7 +1927,7 @@
       deferredInstallPrompt = e;
       if (sidebarInstallBtn) sidebarInstallBtn.classList.remove('hidden');
       if (!dismissed && banner && installBtn) {
-        if (bannerText) bannerText.textContent = 'Install StudyForge on your home screen for full-screen studying and offline use.';
+        if (bannerText) bannerText.textContent = t('installText');
         installBtn.classList.remove('hidden');
         banner.classList.remove('hidden');
       }
@@ -1880,23 +1939,23 @@
       if (sidebarInstallBtn) sidebarInstallBtn.classList.add('hidden');
     });
 
-    // Show gentle Add to Home Screen guide on iOS Safari when not already installed
     const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
     const isStandalone = Boolean(global.navigator.standalone || (global.matchMedia && global.matchMedia('(display-mode: standalone)').matches));
     if (isIos && !isStandalone && !dismissed && banner && bannerText) {
-      bannerText.textContent = 'On iPhone/iPad: tap the Share button in Safari, then choose "Add to Home Screen".';
+      bannerText.textContent = t('installIosText');
       banner.classList.remove('hidden');
     }
 
     global.addEventListener('offline', () => {
-      showToast('You are offline. Smart Local Engine and saved PDFs still work!', 'warning');
+      showToast(t('toastOffline'), 'warning');
     });
     global.addEventListener('online', () => {
-      showToast('Back online.', 'success');
+      showToast(t('toastOnline'), 'success');
     });
   }
 
   async function init() {
+    applyUiLanguage(state.settings.uiLanguage || 'en');
     applyTheme(state.settings.theme);
     updateEngineBadges();
     wireEvents();

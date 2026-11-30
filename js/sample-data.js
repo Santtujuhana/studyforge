@@ -94,6 +94,38 @@ Rapid industrialization caused massive urbanization as millions of families move
 Public pressure and reform movements eventually led Parliament to pass the Factory Act of 1833, which restricted child labor in textile mills and established government factory inspectors. Trade unions gradually gained legal recognition, helping workers negotiate shorter hours and safer working conditions.`
           }
         ]
+      },
+      {
+        id: 'sample_fi_3d_tulostus',
+        name: 'Tekniikka_3D_Tulostus_FI.pdf',
+        subject: 'Valmistustekniikka',
+        fileType: 'pdf',
+        fileSize: 198400,
+        pageCount: 2,
+        wordCount: 235,
+        topics: ['Jauhepetisulatus (PBF)', 'Suorakerrostus (DED)', 'Jälkikäsittely ja HIP'],
+        warning: null,
+        uploadedAt: now - 15000,
+        pages: [
+          {
+            pageNum: 1,
+            headings: ['Jauhepetisulatus (PBF)'],
+            text: `Jauhepetisulatus (PBF)
+
+Jauhepetisulatus tarkoittaa lisäävän valmistuksen menetelmää, jossa ohut jauhekerros levitetään rakennusalustalle ja sulatetaan valikoivasti laser- tai elektronisuihkulla. Esimerkiksi metallien laserjauhepetisulatuksessa (LPBF) käytetään tyypillisesti suojakaasua, kuten argonia tai typpeä, hapettumisen estämiseksi.
+
+Volymetrinen energiatiheys kuvaa sulatukseen syötetyn energian määrää suhteessa skannausnopeuteen, juovaväliin ja kerrospaksuuteen. Liian suuri energiatiheys voi aiheuttaa avaimenreikärakenteen romahtamisen ja huokoisuutta, kun taas liian pieni energia johtaa sulamattomiin kohtiin.`
+          },
+          {
+            pageNum: 2,
+            headings: ['Tukirakenteet ja jälkikäsittely'],
+            text: `Tukirakenteet ja jälkikäsittely
+
+Tukirakenteet ovat metallin jauhepetisulatuksessa välttämättömiä kappaleen kiinnittämiseksi rakennuslevyyn ja lämmön johtamiseksi pois sula-alueelta. Lisäksi tukirakenteet vähentävät lämpöjännitysten aiheuttamaa vääntymistä ja kestävät jauheenlevittimen aiheuttamat mekaaniset voimat.
+
+Kuumaisostaattinen puristus (HIP) tarkoittaa jälkikäsittelymenetelmää, jossa korkea lämpötila ja kaasupaine sulkevat kappaleen sisäisiä huokosia. Jännityksenpoistohehkutus vähentää jäännösjännityksiä ennen tukirakenteiden irrottamista, mutta se ei poista sisäisiä huokosia.`
+          }
+        ]
       }
     ];
   }
