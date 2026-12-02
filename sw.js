@@ -1,4 +1,4 @@
-const CACHE_NAME = 'studyforge-v15';
+const CACHE_NAME = 'studyforge-v16';
 const APP_SHELL = [
   './',
   './index.html',

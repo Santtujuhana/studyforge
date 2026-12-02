@@ -149,7 +149,7 @@ Return ONLY a JSON array of objects using this exact schema:
     "correctAnswer": "Exact matching string for mcq, 'True' or 'False' for tf, exact word/phrase for fill, or model answer for short",
     "acceptedAnswers": ["optional synonyms for fill"],
     "keyConcepts": ["3-5 core keywords for short answer grading"],
-    "hint": "Helpful clue without giving away the answer",
+    "hint": "Helpful conceptual clue, context nudge, or memory hook that helps the student reason toward the answer without giving it away",
     "explanation": "Why this answer is correct",
     "sourceDocName": "${hasDocs ? 'Exact Document name from [Document: ...]' : (topicPrompt.slice(0, 40) || 'Custom Topic')}",
     "sourcePage": 1
@@ -159,7 +159,8 @@ Return ONLY a JSON array of objects using this exact schema:
 Rules:
 - For "mcq", include exactly 4 distinct plausible options and set "correctAnswer" equal to one of them.
 - For "tf", set "options" to ["True", "False"] and "correctAnswer" to "True" or "False".
-- For "fill", include "________" in the prompt where the key term goes.${hasDocs ? '\n- Cite accurate "sourceDocName" and integer "sourcePage" from the [Document: Name | Page X] markers.' : ''}
+- For "fill", include "________" in the prompt where the key term goes.
+- For "hint", write a real conceptual or contextual clue. NEVER write lazy hints like "Starts with X" or "N letters/characters", and NEVER include the exact correct answer inside the hint.${hasDocs ? '\n- Cite accurate "sourceDocName" and integer "sourcePage" from the [Document: Name | Page X] markers.' : ''}
 ${hasDocs ? `\nStudy Material:\n${context}` : ''}`;
 
     const raw = await callLlm(prompt, settings);

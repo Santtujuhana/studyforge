@@ -437,6 +437,20 @@
       const idOpts = shuffleArr(Array.from(new Set([`${f.lhs} = ${f.rhs}`, ...wrongRhs.map((r) => `${f.lhs} = ${r}`)]))).slice(0, 4);
       while (idOpts.length < 4) idOpts.push(`${f.lhs} = ${f.variables[0]}^2`);
 
+      const hasRatio = f.rhs.includes('/');
+      const hasProduct = f.rhs.includes('*');
+      const eqHint = isFi
+        ? (hasRatio && hasProduct
+            ? `Kaava yhdistää kertolaskun ja jakolaskun suureilla ${f.variables.join(', ')}. Mieti, mitkä suureet kuuluvat osoittajaan ja mitkä nimittäjään.`
+            : hasRatio
+              ? `Kaava on kahden suureen suhde (${f.variables.join(' ja ')}): mieti, kumpi on osoittajassa ja kumpi nimittäjässä.`
+              : `Kaava kertoo keskenään muuttujat ${f.variables.join(' ja ')}.`)
+        : (hasRatio && hasProduct
+            ? `Combines multiplication and division of ${f.variables.join(', ')} — check which terms drive the effect up (numerator) vs. scale it down (denominator).`
+            : hasRatio
+              ? `It is a ratio relating ${f.variables.join(' and ')} — check which quantity belongs on top vs. on the bottom.`
+              : `It multiplies the quantities ${f.variables.join(' and ')} directly.`);
+
       questions.push({
         id: uid(),
         type: 'mcq',
@@ -447,7 +461,7 @@
           : `Which equation correctly defines ${f.fullLhs}?`,
         options: idOpts,
         correctAnswer: `${f.lhs} = ${f.rhs}`,
-        hint: isFi ? `Muuttujat: ${f.variables.join(', ')}` : `Variables involved: ${f.variables.join(', ')}`,
+        hint: eqHint,
         explanation: f.text,
         sourceDocName: f.docName,
         sourcePage: f.pageNum
@@ -475,6 +489,14 @@
           opts.push(String(roundSmart(cleanAns + opts.length * 1.5)));
         }
 
+        const calcHint = isFi
+          ? (f.rhs.includes('(')
+              ? `Laske ensin sulkeiden sisällä olevat termit kaavassa ${f.rhs}, ja jaa/kerro vasta sen jälkeen.`
+              : `Sijoita annetut luvut suoraan muotoon ${f.rhs} ja laske kerto- ja jakolaskut järjestyksessä.`)
+          : (f.rhs.includes('(')
+              ? `Evaluate inside the parentheses of ${f.rhs} first, then finish the outer division/multiplication.`
+              : `Substitute each given number straight into ${f.rhs} and watch order of operations.`);
+
         questions.push({
           id: uid(),
           type: 'mcq',
@@ -485,7 +507,7 @@
             : `Calculate ${f.lhs} using ${f.lhs} = ${f.rhs} when ${envStr}:`,
           options: opts,
           correctAnswer: String(cleanAns),
-          hint: isFi ? `Sijoita arvot kaavaan: ${f.rhs}` : `Plug the values into: ${f.rhs}`,
+          hint: calcHint,
           explanation: `${f.lhs} = ${f.rhs} -> ${envStr} => ${cleanAns}`,
           sourceDocName: f.docName,
           sourcePage: f.pageNum
@@ -519,6 +541,9 @@
         else if (ratio < 0.95) correctOpt = isFi ? `${f.lhs} pienenee` : `${f.lhs} decreases`;
 
         const propOpts = Array.from(new Set([correctOpt, incDouble, decHalf, staysSame, quad])).slice(0, 4);
+        const propHint = isFi
+          ? `Suoraan verrannollinen suure on osoittajassa (kaksinkertaistus kasvattaa ${f.lhs}-arvoa); nimittäjässä oleva suure puolestaan pienentää sitä.`
+          : `Variables in the numerator scale ${f.lhs} up directly; variables in the denominator scale ${f.lhs} down inversely (also watch for exponents).`;
         questions.push({
           id: uid(),
           type: 'mcq',
@@ -529,7 +554,7 @@
             : `In ${f.lhs} = ${f.rhs}, what happens to ${f.lhs} if ${v} is doubled while all other variables stay constant?`,
           options: shuffleArr(propOpts),
           correctAnswer: correctOpt,
-          hint: isFi ? `Katso, onko ${v} osoittajassa vai nimittäjässä.` : `Check whether ${v} is in the numerator or denominator.`,
+          hint: propHint,
           explanation: `${f.lhs} = ${f.rhs} (${v} ×2 -> factor ${ratio.toFixed(2)})`,
           sourceDocName: f.docName,
           sourcePage: f.pageNum
@@ -552,6 +577,10 @@
       const d2 = `${roundSmart(Math.max(1, numVal / 2))} ${numMatch[2]}`;
       const d3 = `${roundSmart(numVal + 15)} ${numMatch[2]}`;
       const opts = shuffleArr(Array.from(new Set([valStr, d1, d2, d3]))).slice(0, 4);
+      const scaleDesc = numVal < 10 ? (isFi ? 'pieni yksikköarvo (alle 10)' : 'single-digit magnitude (< 10)')
+        : numVal < 100 ? (isFi ? 'kymmenien suuruusluokkaa (10–99)' : 'tens magnitude (10–99)')
+        : numVal < 1000 ? (isFi ? 'satojen suuruusluokkaa (100–999)' : 'hundreds magnitude (100–999)')
+        : (isFi ? 'tuhansien suuruusluokkaa (1000+)' : 'thousands magnitude (1000+)');
 
       questions.push({
         id: uid(),
@@ -563,7 +592,9 @@
           : `Identify the correct quantitative value: "${blanked}"`,
         options: opts,
         correctAnswer: valStr,
-        hint: isFi ? `Yksikkö on ${numMatch[2]}.` : `Unit is ${numMatch[2]}.`,
+        hint: isFi
+          ? `Tarkastele suuruusluokkaa (${f.docName}, sivu ${f.pageNum}) — arvo on ${scaleDesc}.`
+          : `Think about the physical scale in ${f.docName} (Page ${f.pageNum}) — it sits in the ${scaleDesc}.`,
         explanation: f.text,
         sourceDocName: f.docName,
         sourcePage: f.pageNum
