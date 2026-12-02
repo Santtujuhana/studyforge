@@ -182,17 +182,17 @@
     canvas.height = H;
     const ctx = canvas.getContext('2d');
 
-    // Background gradient
+    // Background gradient (Warm Amber & Cream Paper)
     const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-    bgGrad.addColorStop(0, '#EEF2FF');
-    bgGrad.addColorStop(0.55, '#F8FAFC');
-    bgGrad.addColorStop(1, '#ECFEFF');
+    bgGrad.addColorStop(0, '#FEF3C7');
+    bgGrad.addColorStop(0.55, '#FCFBF8');
+    bgGrad.addColorStop(1, '#F5F2EB');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
     // Outer white card
     ctx.save();
-    ctx.shadowColor = 'rgba(15, 23, 42, 0.14)';
+    ctx.shadowColor = 'rgba(28, 25, 23, 0.14)';
     ctx.shadowBlur = 42;
     ctx.shadowOffsetY = 18;
     drawRoundedRectPath(ctx, 72, 84, W - 144, H - 168, 42);
@@ -200,31 +200,31 @@
     ctx.fill();
     ctx.restore();
 
-    // Indigo header band inside card
+    // Warm Copper/Amber header band inside card
     ctx.save();
     drawRoundedRectPath(ctx, 72, 84, W - 144, 240, 42);
     ctx.clip();
     const hdrGrad = ctx.createLinearGradient(72, 84, W - 72, 324);
-    hdrGrad.addColorStop(0, '#4F46E5');
-    hdrGrad.addColorStop(1, '#312E81');
+    hdrGrad.addColorStop(0, '#D97706');
+    hdrGrad.addColorStop(1, '#92400E');
     ctx.fillStyle = hdrGrad;
     ctx.fillRect(72, 84, W - 144, 240);
     ctx.restore();
 
     // Brand Pill
-    drawRoundedRectPath(ctx, 128, 126, 224, 54, 27);
-    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    drawRoundedRectPath(ctx, 128, 126, 236, 54, 27);
+    ctx.fillStyle = 'rgba(255,255,255,0.2)';
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.font = 'bold 28px Inter, Segoe UI, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('StudyForge', 156, 163);
+    ctx.fillText('ParsecStudy', 154, 163);
 
     // Mode Badge on right
     const badgeLabel = String(data.modeLabel || 'STUDY RESULT').toUpperCase();
     ctx.font = 'bold 22px Inter, Segoe UI, sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#C7D2FE';
+    ctx.fillStyle = '#FEF3C7';
     ctx.fillText(badgeLabel, W - 130, 162);
 
     // Title
@@ -243,25 +243,25 @@
 
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.strokeStyle = '#E2E8F0';
+    ctx.strokeStyle = '#E7E0D4';
     ctx.lineWidth = 28;
     ctx.stroke();
 
     const pct = data.isMatch ? 100 : Math.max(0, Math.min(100, Number(data.scorePct) || 0));
-    const ringColor = pct >= 80 ? '#10B981' : pct >= 60 ? '#F59E0B' : '#F43F5E';
+    const ringColor = pct >= 80 ? '#059669' : pct >= 60 ? '#D97706' : '#DC2626';
     ctx.beginPath();
     ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * (pct / 100)));
-    ctx.strokeStyle = data.isMatch ? '#4F46E5' : ringColor;
+    ctx.strokeStyle = data.isMatch ? '#D97706' : ringColor;
     ctx.lineCap = 'round';
     ctx.lineWidth = 28;
     ctx.stroke();
 
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#0F172A';
+    ctx.fillStyle = '#1C1917';
     ctx.font = '800 92px Inter, Segoe UI, sans-serif';
     ctx.fillText(data.isMatch ? (data.matchTime || '0.0s') : `${pct}%`, cx, cy + 20);
 
-    ctx.fillStyle = '#475569';
+    ctx.fillStyle = '#57534E';
     ctx.font = 'bold 30px Inter, Segoe UI, sans-serif';
     ctx.fillText(
       data.isMatch
@@ -281,37 +281,37 @@
       const px = startX + i * (pillW + pillGap);
       const py = 860;
       drawRoundedRectPath(ctx, px, py, pillW, 152, 24);
-      ctx.fillStyle = '#F1F5F9';
+      ctx.fillStyle = '#F5F2EB';
       ctx.fill();
 
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#64748B';
+      ctx.fillStyle = '#78716C';
       ctx.font = 'bold 22px Inter, Segoe UI, sans-serif';
       ctx.fillText(String(st.label || '').toUpperCase(), px + pillW / 2, py + 52);
 
-      ctx.fillStyle = '#0F172A';
+      ctx.fillStyle = '#1C1917';
       ctx.font = '800 40px Inter, Segoe UI, sans-serif';
       ctx.fillText(String(st.value || '—'), px + pillW / 2, py + 114);
     }
 
     // Footer bar inside card
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#4F46E5';
+    ctx.fillStyle = '#B45309';
     ctx.font = 'bold 28px Inter, Segoe UI, sans-serif';
     ctx.fillText('santtujuhana.github.io/studyforge', cx, 1138);
-    ctx.fillStyle = '#64748B';
+    ctx.fillStyle = '#78716C';
     ctx.font = '24px Inter, Segoe UI, sans-serif';
     ctx.fillText('PDF & Slides to Quizzes, Flashcards & Exam Readiness', cx, 1184);
 
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('Could not render score card image.');
 
-    const file = typeof File === 'function' ? new File([blob], 'studyforge-score-card.png', { type: 'image/png' }) : null;
+    const file = typeof File === 'function' ? new File([blob], 'parsecstudy-score-card.png', { type: 'image/png' }) : null;
     if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({
           files: [file],
-          title: data.title || 'StudyForge Score Card'
+          title: data.title || 'ParsecStudy Score Card'
         });
         return 'shared';
       } catch (_err) {
@@ -322,7 +322,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'studyforge-score-card.png';
+    a.download = 'parsecstudy-score-card.png';
     a.click();
     URL.revokeObjectURL(url);
     return 'downloaded';
@@ -331,7 +331,7 @@
   function buildReportText(opts) {
     const q = opts.question;
     const lines = [
-      `StudyForge Feedback / Report (v10)`,
+      `ParsecStudy Feedback / Report (v14)`,
       `Category: ${opts.category || 'bug'}`,
       `UI Language: ${opts.uiLanguage || 'en'}`,
       `Viewport: ${global.innerWidth || 0}x${global.innerHeight || 0}`,

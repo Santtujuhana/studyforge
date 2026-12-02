@@ -1,38 +1,38 @@
 /* ==========================================================================
-   StudyForge — Academic Studio Design System
+   ParsecStudy — Study Notebook (Warm Amber & Ink) Design System
    ========================================================================== */
 
 :root {
-  --bg: #F8FAFC;
+  --bg: #FCFBF8;
   --surface: #FFFFFF;
-  --surface-2: #F1F5F9;
-  --surface-hover: #E2E8F0;
-  --border: #E2E8F0;
-  --border-strong: #CBD5E1;
-  --text: #0F172A;
-  --text-muted: #475569;
-  --text-subtle: #64748B;
+  --surface-2: #F5F2EB;
+  --surface-hover: #EAE4D9;
+  --border: #E7E0D4;
+  --border-strong: #D3C8B8;
+  --text: #1C1917;
+  --text-muted: #57534E;
+  --text-subtle: #78716C;
 
-  --accent: #4F46E5;
-  --accent-hover: #4338CA;
-  --accent-soft: #EEF2FF;
-  --accent-ink: #3730A3;
+  --accent: #D97706;
+  --accent-hover: #B45309;
+  --accent-soft: #FEF3C7;
+  --accent-ink: #92400E;
 
-  --success: #10B981;
+  --success: #059669;
   --success-soft: #ECFDF5;
   --success-ink: #065F46;
 
-  --danger: #F43F5E;
-  --danger-soft: #FFF1F2;
-  --danger-ink: #9F1239;
+  --danger: #DC2626;
+  --danger-soft: #FEF2F2;
+  --danger-ink: #991B1B;
 
-  --warning: #F59E0B;
+  --warning: #D97706;
   --warning-soft: #FFFBEB;
   --warning-ink: #92400E;
 
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
-  --shadow-lg: 0 14px 36px rgba(15, 23, 42, 0.14);
+  --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.05);
+  --shadow-md: 0 4px 14px rgba(28, 25, 23, 0.08);
+  --shadow-lg: 0 14px 36px rgba(28, 25, 23, 0.14);
 
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -43,36 +43,36 @@
 }
 
 [data-theme="dark"] {
-  --bg: #0B1120;
-  --surface: #131C31;
-  --surface-2: #1A2540;
-  --surface-hover: #243356;
-  --border: #23314D;
-  --border-strong: #33456B;
-  --text: #F1F5F9;
-  --text-muted: #CBD5E1;
-  --text-subtle: #94A3B8;
+  --bg: #14110F;
+  --surface: #1E1916;
+  --surface-2: #28221D;
+  --surface-hover: #352D27;
+  --border: #362E28;
+  --border-strong: #4B4038;
+  --text: #F7F3EC;
+  --text-muted: #D6CFC5;
+  --text-subtle: #A89F91;
 
-  --accent: #6366F1;
-  --accent-hover: #818CF8;
-  --accent-soft: rgba(99, 102, 241, 0.16);
-  --accent-ink: #C7D2FE;
+  --accent: #F59E0B;
+  --accent-hover: #FBBF24;
+  --accent-soft: rgba(245, 158, 11, 0.16);
+  --accent-ink: #FDE68A;
 
   --success: #10B981;
   --success-soft: rgba(16, 185, 129, 0.16);
   --success-ink: #6EE7B7;
 
-  --danger: #FB7185;
-  --danger-soft: rgba(244, 63, 94, 0.16);
-  --danger-ink: #FDA4AF;
+  --danger: #F87171;
+  --danger-soft: rgba(248, 113, 113, 0.16);
+  --danger-ink: #FECACA;
 
   --warning: #FBBF24;
-  --warning-soft: rgba(245, 158, 11, 0.16);
+  --warning-soft: rgba(251, 191, 36, 0.16);
   --warning-ink: #FDE68A;
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.58);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -130,13 +130,13 @@ code {
   width: 40px;
   height: 40px;
   border-radius: 11px;
-  background: linear-gradient(135deg, #4F46E5, #6366F1);
+  background: linear-gradient(135deg, #B45309, #D97706, #F59E0B);
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.28);
+  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.28);
   flex-shrink: 0;
 }
 .brand-logo.sm { width: 32px; height: 32px; font-size: 13px; border-radius: 8px; }
@@ -314,7 +314,7 @@ code {
 .btn-primary {
   background: var(--accent);
   color: #fff;
-  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.25);
+  box-shadow: 0 2px 6px rgba(217, 119, 6, 0.25);
 }
 .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
 
@@ -1562,7 +1562,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .occlusion-box, .occlusion-draft {
   position: absolute;
   border: 2px solid var(--accent);
-  background: rgba(79, 70, 229, 0.35);
+  background: rgba(217, 119, 6, 0.35);
   border-radius: 4px;
 }
 .occ-badge {

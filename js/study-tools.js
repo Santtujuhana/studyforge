@@ -689,17 +689,17 @@
       ? `Opiskele: ${subject} (~${dailyQuestions} kys)`
       : `Study ${subject} (~${dailyQuestions} q)`;
     const studyDesc = isFi
-      ? `StudyForge-kertaushetki kokeeseen (${subject}). Avaa: ${appUrl}`
-      : `Daily StudyForge session for ${subject}. Open: ${appUrl}`;
+      ? `ParsecStudy-kertaushetki kokeeseen (${subject}). Avaa: ${appUrl}`
+      : `Daily ParsecStudy session for ${subject}. Open: ${appUrl}`;
     const examSummary = isFi ? `KOEPÄIVÄ: ${subject}` : `EXAM DAY: ${subject}`;
 
     const ics = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
-      'PRODID:-//StudyForge//Exam Reminders//EN',
+      'PRODID:-//ParsecStudy//Exam Reminders//EN',
       'CALSCALE:GREGORIAN',
       'BEGIN:VEVENT',
-      `UID:study-${uidBase}@studyforge`,
+      `UID:study-${uidBase}@parsecstudy`,
       `DTSTAMP:${formatLocalStamp(now)}Z`,
       `DTSTART:${formatLocalStamp(startStudy)}`,
       `DTEND:${formatLocalStamp(endStudy)}`,

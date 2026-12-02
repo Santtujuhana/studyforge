@@ -1,13 +1,13 @@
 {
-  "name": "StudyForge — PDF to Exams",
-  "short_name": "StudyForge",
+  "name": "ParsecStudy — PDF to Exams",
+  "short_name": "ParsecStudy",
   "description": "Turn school PDFs and study notes into interactive Practice Quizzes, Timed Exams, and Flashcards.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0B1120",
-  "theme_color": "#4F46E5",
+  "background_color": "#14110F",
+  "theme_color": "#D97706",
   "categories": ["education", "productivity"],
   "icons": [
     {

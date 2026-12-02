@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>StudyForge — School PDFs to Practice Tests &amp; Exams</title>
+  <title>ParsecStudy — School PDFs to Practice Tests &amp; Exams</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <meta name="theme-color" content="#FFFFFF" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="StudyForge" />
+  <meta name="apple-mobile-web-app-title" content="ParsecStudy" />
   <meta name="mobile-web-app-capable" content="yes" />
   <link rel="stylesheet" href="css/styles.css" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
@@ -20,14 +20,14 @@
     <aside class="sidebar" id="sidebar">
       <div class="brand">
         <div class="brand-logo" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-            <polyline points="14 2 14 8 20 8"/>
-            <path d="m9 15 2 2 4-4"/>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <ellipse cx="12" cy="12" rx="9" ry="4.2" transform="rotate(-28 12 12)" stroke="rgba(255,255,255,0.88)"/>
+            <path d="M12 4.5L13.6 10.4L19.5 12L13.6 13.6L12 19.5L10.4 13.6L4.5 12L10.4 10.4Z" fill="#FFFFFF" stroke="none"/>
+            <circle cx="18.6" cy="8.2" r="1.5" fill="#FDE68A" stroke="none"/>
           </svg>
         </div>
         <div>
-          <div class="brand-name">StudyForge</div>
+          <div class="brand-name">ParsecStudy</div>
           <div class="brand-tagline" data-i18n="brandTagline">PDF to Exam Studio</div>
         </div>
       </div>
@@ -99,8 +99,8 @@
     <!-- Mobile Top Bar -->
     <header class="mobile-header">
       <div class="brand-inline">
-        <div class="brand-logo sm">SF</div>
-        <span class="brand-name">StudyForge</span>
+        <div class="brand-logo sm">PS</div>
+        <span class="brand-name">ParsecStudy</span>
       </div>
       <div class="mobile-actions">
         <div class="lang-switch compact" role="group" aria-label="UI Language">
@@ -126,7 +126,7 @@
         <div class="install-banner-content">
           <img src="icons/icon-192.png" alt="" class="install-banner-icon" width="36" height="36" />
           <div>
-            <div class="install-banner-title" data-i18n="installTitle">Install StudyForge on your device</div>
+            <div class="install-banner-title" data-i18n="installTitle">Install ParsecStudy on your device</div>
             <div class="install-banner-text" id="install-banner-text" data-i18n="installText">Add to your Home Screen for full-screen studying and offline access.</div>
           </div>
         </div>
@@ -144,7 +144,7 @@
           </div>
           <div>
             <div class="update-banner-title" data-i18n="updateAvailableTitle">New update available</div>
-            <div class="install-banner-text" data-i18n="updateAvailableText">Tap to load the latest version of StudyForge. Your saved PDFs stay safe.</div>
+            <div class="install-banner-text" data-i18n="updateAvailableText">Tap to load the latest version of ParsecStudy. Your saved PDFs stay safe.</div>
           </div>
         </div>
         <div class="inline-actions">
@@ -170,7 +170,7 @@
         <!-- Quick-Start Welcome Guide -->
         <div class="welcome-card hidden" id="welcome-guide-card">
           <div class="welcome-head">
-            <strong data-i18n="welcomeTitle">Welcome to StudyForge — 3 Quick Steps</strong>
+            <strong data-i18n="welcomeTitle">Welcome to ParsecStudy — 3 Quick Steps</strong>
             <button type="button" class="btn btn-ghost btn-xs" id="btn-dismiss-welcome" data-i18n="welcomeDismissBtn">Got it</button>
           </div>
           <div class="welcome-steps">
@@ -556,7 +556,7 @@
       </div>
       <div class="modal-body">
         <div class="info-banner" data-i18n="settingsBanner">
-          StudyForge works 100% offline with the built-in Smart Local Engine. Optionally add an AI API key (stored only in your browser's localStorage) for deeper conceptual questions and AI short-answer grading.
+          ParsecStudy works 100% offline with the built-in Smart Local Engine. Optionally add an AI API key (stored only in your browser's localStorage) for deeper conceptual questions and AI short-answer grading.
         </div>
 
         <div class="form-group">

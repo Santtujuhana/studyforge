@@ -181,7 +181,7 @@
     const lbl = $('theme-toggle-label');
     if (lbl) lbl.textContent = th === 'dark' ? t('lightMode') : t('darkMode');
     const metaTheme = $('meta-theme-color');
-    if (metaTheme) metaTheme.setAttribute('content', th === 'dark' ? '#131C31' : '#FFFFFF');
+    if (metaTheme) metaTheme.setAttribute('content', th === 'dark' ? '#1E1916' : '#FFFFFF');
   }
 
   function toggleTheme() {
@@ -3617,7 +3617,7 @@
         Storage.saveReport(opts);
         if (navigator.share) {
           try {
-            await navigator.share({ title: 'StudyForge Feedback', text });
+            await navigator.share({ title: 'ParsecStudy Feedback', text });
             closeAllModals();
           } catch (_err) {}
         }
@@ -4231,7 +4231,7 @@
       if (banner) banner.classList.add('hidden');
       if (sidebarInstallBtn) sidebarInstallBtn.classList.add('hidden');
       if (choice && choice.outcome === 'accepted') {
-        showToast('StudyForge installed!', 'success');
+        showToast('ParsecStudy installed!', 'success');
       }
     };
 
