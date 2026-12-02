@@ -1898,7 +1898,15 @@
 
     renderArenaVisibility();
     renderResultsView();
-    if (Polish) Polish.playSound('complete', state.settings.soundEnabled);
+    if (Polish) {
+      if (scorePct === 100 && questions.length > 0 && typeof Polish.triggerStarshipFlyby === 'function') {
+        Polish.triggerStarshipFlyby(t('fxPerfectBanner'), state.settings.soundEnabled);
+      } else if (scorePct < 60 && questions.length > 0 && typeof Polish.triggerInterceptorAttack === 'function') {
+        Polish.triggerInterceptorAttack(t('fxFailBanner'), state.settings.soundEnabled);
+      } else {
+        Polish.playSound('complete', state.settings.soundEnabled);
+      }
+    }
     trackEvent('completed-test', 'Completed Quiz/Exam');
   }
 
@@ -2676,7 +2684,13 @@
           } else {
             ms.completed = true;
             ms.newBest = Storage.saveMatchBestMs(ms.docKey, ms.elapsedMs);
-            if (Polish) Polish.playSound('complete', state.settings.soundEnabled);
+            if (Polish) {
+              if (ms.mistakes === 0 && typeof Polish.triggerStarshipFlyby === 'function') {
+                Polish.triggerStarshipFlyby(t('fxPerfectBanner'), state.settings.soundEnabled);
+              } else {
+                Polish.playSound('complete', state.settings.soundEnabled);
+              }
+            }
           }
         }
         renderMatchGame();

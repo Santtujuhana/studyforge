@@ -439,7 +439,9 @@
       topicPromptPlaceholder: 'e.g. Flashcards about Finnish words, or focus on a chapter topic...',
       topicPromptHint: 'With PDFs: focuses questions on that topic. Without PDFs: uses built-in starter packs or your AI key for any topic.',
       toastTopicNeedsAi: 'Pick a starter topic pill above, select a PDF, or add your free Gemini key in Settings for custom topics.',
-      toastTopicFiltered: 'Focused on pages matching "{topic}".'
+      toastTopicFiltered: 'Focused on pages matching "{topic}".',
+      fxPerfectBanner: '100% — Under 12 Parsecs!',
+      fxFailBanner: 'Shields Hit! Regroup & Retake'
     },
 
     fi: {
@@ -877,7 +879,9 @@
       topicPromptPlaceholder: 'esim. Muistikortit suomen sanoista tai keskity tiettyyn kappaleeseen...',
       topicPromptHint: 'PDF:n kanssa: rajaa kysymykset tähän aiheeseen. Ilman PDF:ää: valmiit aloituspakat tai mikä tahansa aihe tekoälyavaimella.',
       toastTopicNeedsAi: 'Valitse yltä valmis aihepakka, valitse PDF tai lisää ilmainen Gemini-avain asetuksista omille aiheille.',
-      toastTopicFiltered: 'Rajattu sivuille, joissa käsitellään aihetta "{topic}".'
+      toastTopicFiltered: 'Rajattu sivuille, joissa käsitellään aihetta "{topic}".',
+      fxPerfectBanner: '100% — Alle 12 parsekia!',
+      fxFailBanner: 'Osuma kilpiin! Kokoa rivit ja yritä uudelleen'
     },
 
     tr: {
@@ -1316,7 +1320,9 @@
       topicPromptPlaceholder: 'örn. Fince kelimeler bilgi kartları veya PDF içinden belli bir konu...',
       topicPromptHint: 'PDF seçiliyken soruları bu konuya odaklar. PDF olmadan hazır paketleri veya kendi YZ anahtarını kullanır.',
       toastTopicNeedsAi: 'Yukarıdan hazır konu seç, bir PDF ekle veya özel konular için Ayarlardan ücretsiz Gemini anahtarı ekle.',
-      toastTopicFiltered: '"{topic}" ile eşleşen sayfalara odaklanıldı.'
+      toastTopicFiltered: '"{topic}" ile eşleşen sayfalara odaklanıldı.',
+      fxPerfectBanner: '%100 — 12 Parsekin Altında!',
+      fxFailBanner: 'Kalkanlar Vuruldu! Toparlan ve Tekrar Dene'
     },
 
     sv: {
@@ -1755,7 +1761,9 @@
       topicPromptPlaceholder: 't.ex. Flashcards om finska ord eller fokusera på ett kapitel...',
       topicPromptHint: 'Med PDF: fokuserar frågor på ämnet. Utan PDF: inbyggda startpaket eller valfritt ämne med din AI-nyckel.',
       toastTopicNeedsAi: 'Välj ett startpaket ovan, välj en PDF eller lägg till gratis Gemini-nyckel i Inställningar.',
-      toastTopicFiltered: 'Fokuserade på sidor som matchar "{topic}".'
+      toastTopicFiltered: 'Fokuserade på sidor som matchar "{topic}".',
+      fxPerfectBanner: '100% — Under 12 parsec!',
+      fxFailBanner: 'Träff på sköldarna! Ladda om och försök igen'
     }
   };
 

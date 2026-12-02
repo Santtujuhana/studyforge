@@ -1836,9 +1836,320 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   input, select, textarea { font-size: 16px; }
 }
 
+/* ---------- Sci-Fi Score Easter Eggs ---------- */
+.parsec-fx-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.parsec-fx-banner {
+  position: fixed;
+  top: max(76px, calc(env(safe-area-inset-top, 0px) + 64px));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 0.94rem;
+  letter-spacing: -0.01em;
+  box-shadow: 0 14px 36px rgba(28, 25, 23, 0.22);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: parsecBannerPop 2.55s ease forwards;
+  white-space: nowrap;
+}
+
+.parsec-fx-perfect {
+  background: rgba(254, 243, 199, 0.96);
+  color: #78350F;
+  border: 1.5px solid #D97706;
+}
+
+.parsec-fx-fail {
+  background: rgba(28, 25, 23, 0.94);
+  color: #ECFDF5;
+  border: 1.5px solid #22C55E;
+}
+
+[data-theme="dark"] .parsec-fx-perfect {
+  background: rgba(30, 25, 22, 0.95);
+  color: #FDE68A;
+  border-color: #F59E0B;
+}
+
+.parsec-fx-mini-icon {
+  width: 28px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.parsec-ship-flyby {
+  position: fixed;
+  left: -220px;
+  top: 74%;
+  width: 170px;
+  filter: drop-shadow(0 10px 22px rgba(28, 25, 23, 0.3));
+  animation: parsecShipFly 2.1s cubic-bezier(0.22, 0.84, 0.36, 1) forwards;
+}
+
+.parsec-ship-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.parsec-engine-trail {
+  position: absolute;
+  right: 78%;
+  top: 42%;
+  width: 150px;
+  height: 18px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.55) 45%, rgba(245, 158, 11, 0.85));
+  filter: blur(5px);
+  pointer-events: none;
+}
+
+.parsec-star-streak {
+  position: fixed;
+  width: 110px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #F59E0B 45%, #38BDF8 80%, #FFFFFF);
+  opacity: 0;
+  transform: rotate(-18deg);
+  animation: parsecStarStreak 0.9s ease-out forwards;
+}
+
+.parsec-tie-swoop {
+  position: fixed;
+  left: calc(100vw + 140px);
+  top: 10%;
+  width: 132px;
+  filter: drop-shadow(0 12px 24px rgba(15, 23, 42, 0.38));
+  animation: parsecTieSwoop 2.05s cubic-bezier(0.25, 0.72, 0.38, 1) forwards;
+}
+
+.parsec-tie-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.parsec-laser-bolt {
+  position: fixed;
+  width: 68px;
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(74, 222, 128, 0.15), #4ADE80 55%, #ECFDF5);
+  box-shadow: 0 0 12px #22C55E, 0 0 24px rgba(34, 197, 94, 0.65);
+  opacity: 0;
+}
+
+.parsec-laser-bolt.bolt-1 {
+  animation: parsecLaserFire1 0.42s linear 0.38s forwards;
+}
+
+.parsec-laser-bolt.bolt-2 {
+  animation: parsecLaserFire2 0.42s linear 0.58s forwards;
+}
+
+.parsec-laser-bolt.bolt-3 {
+  animation: parsecLaserFire3 0.42s linear 0.78s forwards;
+}
+
+.parsec-hit-flash {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle at 50% 42%, rgba(74, 222, 128, 0.24), rgba(220, 38, 38, 0.18) 38%, transparent 72%);
+  opacity: 0;
+  animation: parsecHitFlash 0.45s ease-out 0.78s forwards;
+}
+
+.parsec-screen-shake {
+  animation: parsecScreenShake 0.28s ease-in-out;
+}
+
+@keyframes parsecShipFly {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(-18deg) scale(0.84);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(calc(100vw + 460px), -64vh, 0) rotate(-14deg) scale(1.08);
+    opacity: 0;
+  }
+}
+
+@keyframes parsecStarStreak {
+  0% {
+    opacity: 0;
+    transform: rotate(-18deg) translateX(0) scaleX(0.4);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(-18deg) translateX(-180px) scaleX(1.3);
+  }
+}
+
+@keyframes parsecTieSwoop {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(-8deg) scale(0.85);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate3d(calc(-55vw - 70px), 8vh, 0) rotate(5deg) scale(1.06);
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(calc(-100vw - 340px), 14vh, 0) rotate(10deg) scale(0.92);
+    opacity: 0;
+  }
+}
+
+@keyframes parsecLaserFire1 {
+  0% {
+    left: 68vw;
+    top: 18vh;
+    transform: rotate(142deg) scaleX(0.7);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    left: 44vw;
+    top: 41vh;
+    transform: rotate(142deg) scaleX(1.2);
+    opacity: 0;
+  }
+}
+
+@keyframes parsecLaserFire2 {
+  0% {
+    left: 56vw;
+    top: 20vh;
+    transform: rotate(134deg) scaleX(0.7);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    left: 46vw;
+    top: 43vh;
+    transform: rotate(134deg) scaleX(1.2);
+    opacity: 0;
+  }
+}
+
+@keyframes parsecLaserFire3 {
+  0% {
+    left: 45vw;
+    top: 21vh;
+    transform: rotate(125deg) scaleX(0.7);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    left: 48vw;
+    top: 45vh;
+    transform: rotate(125deg) scaleX(1.2);
+    opacity: 0;
+  }
+}
+
+@keyframes parsecHitFlash {
+  0% { opacity: 0; }
+  30% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes parsecScreenShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-4px, 2px, 0); }
+  45% { transform: translate3d(4px, -2px, 0); }
+  70% { transform: translate3d(-3px, -1px, 0); }
+}
+
+@keyframes parsecBannerPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(0.94);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -8px) scale(0.97);
+  }
+}
+
+@media (max-width: 760px) {
+  .parsec-ship-flyby {
+    width: 132px;
+  }
+  .parsec-tie-swoop {
+    width: 108px;
+  }
+  .parsec-fx-banner {
+    font-size: 0.85rem;
+    padding: 8px 14px;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .parsec-ship-flyby,
+  .parsec-star-streak,
+  .parsec-tie-swoop,
+  .parsec-laser-bolt,
+  .parsec-hit-flash {
+    display: none !important;
+  }
+  .parsec-screen-shake {
+    animation: none !important;
+  }
+  .parsec-fx-banner {
+    animation: none !important;
+    opacity: 1;
+  }
+}
+
 /* ---------- Print / Save PDF ---------- */
 @media print {
-  .sidebar, .mobile-header, .mobile-nav, .no-print, .toast-container, .modal-backdrop {
+  .sidebar, .mobile-header, .mobile-nav, .no-print, .toast-container, .modal-backdrop, .parsec-fx-overlay {
     display: none !important;
   }
   body, .main-content { background: #fff !important; color: #000 !important; padding: 0 !important; max-width: none !important; }
