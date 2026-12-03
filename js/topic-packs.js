@@ -7,8 +7,12 @@
     {
       id: 'pack_fi_tr',
       title: 'Finnish–Turkish Everyday Words (FI ↔ TR)',
-      keywords: ['turkish', 'turkki', 'türkçe', 'turk', 'fi-tr', 'finnish turkish', 'suomi turkki', 'fince türkçe'],
-      requiresBothOrExact: ['turkish', 'turkki', 'türkçe', 'turk', 'fi-tr', 'fince'],
+      keywords: ['fi-tr', 'fi–tr', 'finnish turkish', 'suomi turkki', 'fince türkçe', 'finska turkiska', 'turkish', 'turkki', 'türkçe', 'finnish', 'suomi', 'fince', 'finska'],
+      exactPhrases: ['fi-tr', 'fi–tr', 'finnish turkish', 'turkish finnish', 'suomi turkki', 'turkki suomi', 'fince türkçe', 'türkçe fince', 'finska turkiska'],
+      requiresGroups: [
+        ['finnish', 'suomi', 'suomea', 'suomen', 'fince', 'finska'],
+        ['turkish', 'turkki', 'turkin', 'turkkia', 'türkçe', 'turkiska']
+      ],
       pairs: [
         { front: 'Kiitos', back: 'Teşekkürler (Thank you)', example: 'Kiitos avusta! — Yardımın için teşekkürler!', hint: 'Birisi sana yardım ettiğinde veya bir şey verdiğinde söylenir (Polite phrase after receiving help)', fillHint: 'Fince kibar bir nezaket ifadesi; yardım alınca söylenir (Finnish polite expression of gratitude)' },
         { front: 'Hei / Moi', back: 'Merhaba (Hello)', example: 'Moi, mitä kuuluu? — Merhaba, nasılsın?', hint: 'Karşılaşınca veya telefon açarken kullanılan günlük selam (Casual everyday greeting)', fillHint: 'Arkadaşlarla buluşunca söylenen kısa Fince selam (Short casual Finnish greeting)' },
@@ -101,6 +105,96 @@
         { front: 'Traction', back: 'Measurable evidence of real user growth, engagement, or revenue momentum', hint: 'Proof investors look for beyond ideas — growing active users, revenue, or retention curves.' },
         { front: 'Unit Economics', back: 'Direct revenue vs. cost associated with serving a single customer or transaction', hint: 'Zooms in on whether one single sale or user makes or loses money.' }
       ]
+    },
+    {
+      id: 'pack_turkish_basics',
+      title: 'Everyday Turkish Words (TR ↔ EN)',
+      keywords: ['turkish', 'turkki', 'turkin', 'turkkia', 'türkçe', 'turkiska', 'words', 'sanoja', 'sanat', 'sanasto', 'kelimeler', 'ord', 'vocab', 'vocabulary', 'beginners', 'everyday', 'temel'],
+      requiresGroups: [['turkish', 'turkki', 'turkin', 'turkkia', 'türkçe', 'turkiska']],
+      pairs: [
+        { front: 'Merhaba', back: 'Hello', example: 'Merhaba, hoş geldiniz! — Welcome!', hint: 'Universal polite greeting used at any time of day.', fillHint: 'Standard Turkish greeting spoken when meeting someone.' },
+        { front: 'Teşekkürler', back: 'Thank you', example: 'Yardımın için teşekkürler!', hint: 'Polite phrase said after receiving help, service, or a gift.', fillHint: 'Polite Turkish word for expressing gratitude.' },
+        { front: 'Lütfen', back: 'Please', example: 'Bir kahve lütfen.', hint: 'Polite word added at the start or end when ordering or asking for a favor.', fillHint: 'Turkish courtesy word added to requests.' },
+        { front: 'Günaydın', back: 'Good morning', example: 'Günaydın, kahvaltı hazır.', hint: 'Greeting said early in the day after waking up.', fillHint: 'Turkish morning greeting combining gün + aydın.' },
+        { front: 'İyi akşamlar', back: 'Good evening', example: 'İyi akşamlar, görüşürüz!', hint: 'Two-word polite greeting used after sunset.', fillHint: 'Turkish two-word greeting said at dusk or nightfall.' },
+        { front: 'Evet', back: 'Yes', example: 'Evet, anlıyorum.', hint: 'Affirmative word used when you agree or confirm.', fillHint: 'Four-letter Turkish affirmative reply.' },
+        { front: 'Hayır', back: 'No', example: 'Hayır, istemiyorum.', hint: 'Negative word used to decline an offer or disagree.', fillHint: 'Turkish word used for refusing or disagreeing.' },
+        { front: 'Affedersiniz', back: 'Excuse me / Sorry', example: 'Affedersiniz, saat kaç?', hint: 'Polite phrase used before asking a stranger or squeezing past.', fillHint: 'Formal Turkish apology or attention-getting phrase.' },
+        { front: 'Su', back: 'Water', example: 'Soğuk su içebilir miyim?', hint: 'Clear essential drink ordered in a glass or bottle.', fillHint: 'Short two-letter Turkish noun for H₂O.' },
+        { front: 'Kahve', back: 'Coffee', example: 'Türk kahvesi çok güzel.', hint: 'Dark roasted beverage often served in a tiny cup after meals.', fillHint: 'Turkish word closely resembling Finnish "kahvi".' },
+        { front: 'Çay', back: 'Tea', example: 'Bir bardak çay alalım.', hint: 'Brewed hot leaf drink famously served across Turkey in tulip-shaped glasses.', fillHint: 'Three-letter Turkish word for steeped beverage leaves.' },
+        { front: 'Ekmek', back: 'Bread', example: 'Fırından taze ekmek aldım.', hint: 'Daily baked wheat loaf bought fresh from a bakery.', fillHint: 'Turkish staple food noun bought at a bakery.' },
+        { front: 'Ev', back: 'House / Home', example: 'Saat beşte evdeyim.', hint: 'Building or apartment where a family lives.', fillHint: 'Short two-letter Turkish noun for where someone lives.' },
+        { front: 'Okul', back: 'School', example: 'Okul sabah dokuzda başlıyor.', hint: 'Place where students attend classes and learn.', fillHint: 'Turkish noun for an educational institution.' },
+        { front: 'Arkadaş', back: 'Friend', example: 'En iyi arkadaşım burada.', hint: 'Close companion you trust and enjoy spending time with.', fillHint: 'Turkish word for a trusted companion or buddy.' },
+        { front: 'Aile', back: 'Family', example: 'Hafta sonu ailemi ziyaret edeceğim.', hint: 'Parents, siblings, and closest relatives.', fillHint: 'Four-letter Turkish noun for parents and kin.' },
+        { front: 'Bugün', back: 'Today', example: 'Bugün hava çok güneşli.', hint: 'Refers to the present calendar day right now.', fillHint: 'Compound of "bu" (this) + "gün" (day).' },
+        { front: 'Yarın', back: 'Tomorrow', example: 'Yarın sınav var.', hint: 'Calendar day directly following the current day.', fillHint: 'Turkish time adverb for the day coming next.' },
+        { front: 'Şimdi', back: 'Now', example: 'Şimdi derse başlıyoruz.', hint: 'Adverb meaning right at this present moment.', fillHint: 'Turkish time adverb for the current moment.' },
+        { front: 'Güzel', back: 'Beautiful / Nice / Good', example: 'Burası çok güzel bir şehir.', hint: 'Everyday positive adjective praising sight, taste, or mood.', fillHint: 'Popular Turkish adjective meaning pleasant or lovely.' },
+        { front: 'Büyük', back: 'Big / Large', example: 'Bu şehir çok büyük.', hint: 'Size adjective describing high scale; opposite of küçük.', fillHint: 'Turkish size adjective, opposite of küçük.' },
+        { front: 'Küçük', back: 'Small / Little', example: 'Küçük bir çanta aldım.', hint: 'Size adjective describing tiny scale; opposite of büyük.', fillHint: 'Turkish size adjective, opposite of büyük.' },
+        { front: 'Sıcak', back: 'Hot / Warm', example: 'Çorba çok sıcak.', hint: 'Temperature adjective for fresh soup or summer sun; opposite of soğuk.', fillHint: 'Turkish temperature adjective, opposite of soğuk.' },
+        { front: 'Soğuk', back: 'Cold', example: 'Kışın hava soğuk olur.', hint: 'Temperature adjective for winter weather or ice; opposite of sıcak.', fillHint: 'Turkish temperature adjective, opposite of sıcak.' }
+      ]
+    },
+    {
+      id: 'pack_turkish_phrases',
+      title: 'Turkish Travel & Conversation Phrases (TR ↔ EN)',
+      keywords: ['turkish', 'turkki', 'turkin', 'turkkia', 'türkçe', 'turkiska', 'phrases', 'phrase', 'travel', 'conversation', 'speaking', 'fraasi', 'fraasit', 'matkailu', 'keskustelu', 'kalıp', 'kalıpları', 'konuşma', 'fras', 'fraser', 'rese'],
+      requiresGroups: [
+        ['turkish', 'turkki', 'turkin', 'turkkia', 'türkçe', 'turkiska'],
+        ['phrase', 'phrases', 'travel', 'conversation', 'speaking', 'fraasi', 'fraasit', 'matkailu', 'keskustelu', 'kalıp', 'kalıpları', 'konuşma', 'fras', 'fraser', 'rese']
+      ],
+      pairs: [
+        { front: 'Nasılsın?', back: 'How are you?', example: 'Merhaba! Bugün nasılsın?', hint: 'Friendly question asked right after saying hello to check on someone.', fillHint: 'Turkish casual question asking about someone’s well-being.' },
+        { front: 'İyiyim, teşekkürler', back: 'I am fine, thank you', example: 'İyiyim, teşekkürler. Sen nasılsın?', hint: 'Polite positive reply to "Nasılsın?".', fillHint: 'Standard two-word polite Turkish reply when asked how you are.' },
+        { front: 'Benim adım...', back: 'My name is...', example: 'Merhaba, benim adım Elif.', hint: 'Opening phrase used when introducing yourself by name.', fillHint: 'Turkish phrase starting with "benim" to introduce yourself.' },
+        { front: 'Memnun oldum', back: 'Nice to meet you', example: 'Tanıştığımıza çok memnun oldum!', hint: 'Warm phrase said right after shaking hands or learning someone’s name.', fillHint: 'Polite two-word Turkish phrase spoken upon meeting someone.' },
+        { front: 'Ne kadar?', back: 'How much? (price)', example: 'Bu çanta ne kadar?', hint: 'Essential market question for asking the cost of an item.', fillHint: 'Two-word Turkish shopping question asking the price.' },
+        { front: 'Hesap lütfen', back: 'The bill / check, please', example: 'Affedersiniz, hesap lütfen.', hint: 'Phrase used at a café or restaurant when you are ready to pay.', fillHint: 'Two-word Turkish restaurant request when ready to pay.' },
+        { front: 'Anlamadım', back: 'I did not understand', example: 'Üzgünüm, son cümleyi anlamadım.', hint: 'Useful past-tense statement when someone speaks too fast or uses an unknown word.', fillHint: 'Single negative past-tense verb from "anlamak" (to comprehend).' },
+        { front: 'Tekrar eder misin?', back: 'Could you repeat that?', example: 'Çok hızlıydı, tekrar eder misin?', hint: 'Polite request asking someone to say the sentence one more time.', fillHint: 'Polite Turkish question asking the speaker to say it again.' },
+        { front: 'İngilizce biliyor musun?', back: 'Do you speak / know English?', example: 'Affedersiniz, İngilizce biliyor musun?', hint: 'Helpful question asking if someone can communicate in English.', fillHint: 'Turkish yes/no question asking whether a stranger knows English.' },
+        { front: 'Tuvalet nerede?', back: 'Where is the restroom / toilet?', example: 'Afedersiniz, tuvalet nerede?', hint: 'Practical travel question when looking for the washroom in a café or station.', fillHint: 'Two-word Turkish question asking the location of the washroom.' },
+        { front: 'Yardım edebilir misin?', back: 'Can you help me?', example: 'Adres bulamıyorum, yardım edebilir misin?', hint: 'Polite request for assistance when you need directions or support.', fillHint: 'Polite Turkish phrase using "yardım" (assistance) to ask for aid.' },
+        { front: 'Görüşürüz', back: 'See you soon / later', example: 'Yarın okulda görüşürüz!', hint: 'Warm everyday farewell implying you expect to meet again.', fillHint: 'Single-word casual Turkish farewell meaning you will meet again.' },
+        { front: 'Hoşça kal', back: 'Goodbye (stay well)', example: 'İyi yolculuklar, hoşça kal!', hint: 'Traditional farewell spoken by the person leaving.', fillHint: 'Two-word Turkish farewell spoken by the departing person.' },
+        { front: 'Afiyet olsun', back: 'Enjoy your meal (Bon appétit)', example: 'Yemek geldi, afiyet olsun!', hint: 'Classic Turkish phrase said before or after someone eats.', fillHint: 'Welcoming two-word Turkish dining wish.' },
+        { front: 'Kolay gelsin', back: 'May it go easily (good work / keep it up)', example: 'Günaydın, kolay gelsin!', hint: 'Friendly everyday greeting said to anyone currently working or studying.', fillHint: 'Warm two-word Turkish idiom spoken to people who are working.' },
+        { front: 'Çok güzel', back: 'Very nice / Very good', example: 'Bu kahve çok güzel!', hint: 'Enthusiastic two-word compliment for food, scenery, or an idea.', fillHint: 'Two-word Turkish compliment combining "çok" + "güzel".' },
+        { front: 'Bir çay alabilir miyim?', back: 'May I have a tea?', example: 'Merhaba, bir çay alabilir miyim?', hint: 'Polite café order requesting one cup of brewed beverage.', fillHint: 'Polite four-word Turkish café order using "alabilir miyim?".' },
+        { front: 'Sorun değil', back: 'No problem', example: 'Önemli değil, sorun değil.', hint: 'Reassuring reply when someone apologizes or thanks you.', fillHint: 'Reassuring two-word Turkish phrase built with "sorun" (issue) + "değil".' }
+      ]
+    },
+    {
+      id: 'pack_turkish_verbs',
+      title: 'Essential Turkish Verbs & Connectors (TR ↔ EN)',
+      keywords: ['turkish', 'turkki', 'turkin', 'turkkia', 'türkçe', 'turkiska', 'verb', 'verbs', 'verbi', 'verbit', 'fiil', 'fiiller', 'connector', 'connectors', 'grammar'],
+      requiresGroups: [
+        ['turkish', 'turkki', 'turkin', 'turkkia', 'türkçe', 'turkiska'],
+        ['verb', 'verbs', 'verbi', 'verbit', 'fiil', 'fiiller', 'connector', 'connectors', 'grammar']
+      ],
+      pairs: [
+        { front: 'Gitmek', back: 'To go', example: 'Okula gitmek istiyorum.', hint: 'Infinitive verb for moving toward a destination; opposite of gelmek.', fillHint: 'Turkish "-mek" infinitive describing movement away toward a place.' },
+        { front: 'Gelmek', back: 'To come', example: 'Yarın buraya gelmek zor.', hint: 'Infinitive verb for arriving toward the speaker; opposite of gitmek.', fillHint: 'Turkish "-mek" infinitive for arriving toward here.' },
+        { front: 'Yapmak', back: 'To do / To make', example: 'Ne yapmak istersin?', hint: 'High-frequency infinitive for creating, building, or performing an action.', fillHint: 'Versatile Turkish "-mak" verb for performing or creating.' },
+        { front: 'Olmak', back: 'To be / To become', example: 'Mühendis olmak istiyorum.', hint: 'Core linking verb expressing state or transformation.', fillHint: 'Essential Turkish "-mak" linking verb used for states or becoming.' },
+        { front: 'İstemek', back: 'To want', example: 'Türkçe öğrenmek istemek güzel.', hint: 'Infinitive expressing desire, preference, or wish.', fillHint: 'Turkish "-mek" verb expressing desire or wish.' },
+        { front: 'Bilmek', back: 'To know (a fact/skill)', example: 'Cevabı bilmek önemli.', hint: 'Verb describing familiarity with facts or how to do something.', fillHint: 'Turkish "-mek" mental verb for possessing knowledge.' },
+        { front: 'Anlamak', back: 'To understand', example: 'Konuyu anlamak kolaylaştı.', hint: 'Verb describing the moment a concept becomes clear.', fillHint: 'Turkish "-mak" verb whose past negative is "anlamadım".' },
+        { front: 'Konuşmak', back: 'To speak / To talk', example: 'Türkçe konuşmak çok zevkli.', hint: 'Action verb for holding a spoken conversation with someone.', fillHint: 'Turkish "-mak" verb for verbal communication.' },
+        { front: 'Yemek', back: 'To eat (or food)', example: 'Akşam ne yemek istersin?', hint: 'Action verb (and noun) related to consuming a meal.', fillHint: 'Short Turkish verb for consuming meals.' },
+        { front: 'İçmek', back: 'To drink', example: 'Su içmek sağlığa iyi gelir.', hint: 'Verb paired with liquids like su, çay, and kahve.', fillHint: 'Turkish "-mek" verb used with liquids such as su and çay.' },
+        { front: 'Çalışmak', back: 'To work / To study hard', example: 'Kütüphanede çalışmak verimli.', hint: 'Covers both doing a job and putting focused effort into coursework.', fillHint: 'Turkish "-mak" verb used for both employment and focused exam prep.' },
+        { front: 'Okumak', back: 'To read (or attend school)', example: 'Her gün kitap okumak faydalı.', hint: 'Action verb for looking at written text or books.', fillHint: 'Turkish "-mak" verb paired with books and articles.' },
+        { front: 'Yazmak', back: 'To write', example: 'Not yazmak hatırlamayı kolaylaştırır.', hint: 'Verb for putting letters or notes onto paper or a screen.', fillHint: 'Turkish "-mak" verb for composing notes or text.' },
+        { front: 'Görmek', back: 'To see', example: 'Seni tekrar görmek güzel.', hint: 'Perception verb using your eyes.', fillHint: 'Turkish "-mek" sensory verb using your eyes.' },
+        { front: 'Almak', back: 'To take / To buy / To get', example: 'Marketten ekmek almak gerek.', hint: 'Everyday verb used both when receiving something and when purchasing.', fillHint: 'Short Turkish "-mak" verb used for taking or purchasing items.' },
+        { front: 'Vermek', back: 'To give', example: 'Ödevi zamanında vermek önemli.', hint: 'Transfer verb meaning to hand over something; opposite of almak.', fillHint: 'Turkish "-mek" verb meaning hand over; opposite of almak.' },
+        { front: 'Sevmek', back: 'To love / To like', example: 'Müzik dinlemek ve okumayı sevmek.', hint: 'Emotion verb for strong fondness or enjoyment.', fillHint: 'Turkish "-mek" verb expressing affection or fondness.' },
+        { front: 'Çünkü', back: 'Because', example: 'Evde kaldım çünkü yağmur yağıyor.', hint: 'Essential sentence connector introducing the reason or cause.', fillHint: 'Five-letter Turkish conjunction introducing a reason.' }
+      ]
     }
   ];
 
@@ -113,6 +207,36 @@
         fi: 'Arkielämän suomen sanoja',
         tr: 'Günlük Fince kelimeler',
         sv: 'Vardagliga finska ord'
+      }
+    },
+    {
+      id: 'pack_turkish_basics',
+      labels: { en: '🇹🇷 Turkish Words', fi: '🇹🇷 Turkin sanat', tr: '🇹🇷 Türkçe Kelimeler', sv: '🇹🇷 Turkiska ord' },
+      prompts: {
+        en: 'Everyday Turkish words for beginners',
+        fi: 'Arkielämän turkin sanoja',
+        tr: 'Temel Türkçe günlük kelimeler',
+        sv: 'Vardagliga turkiska ord'
+      }
+    },
+    {
+      id: 'pack_turkish_phrases',
+      labels: { en: '🇹🇷 Turkish Phrases', fi: '🇹🇷 Turkin fraasit', tr: '🇹🇷 Türkçe Kalıplar', sv: '🇹🇷 Turkiska fraser' },
+      prompts: {
+        en: 'Turkish travel and conversation phrases',
+        fi: 'Turkin matkailu ja keskustelu fraasit',
+        tr: 'Türkçe konuşma ve seyahat kalıpları',
+        sv: 'Turkiska rese och vardagsfraser'
+      }
+    },
+    {
+      id: 'pack_turkish_verbs',
+      labels: { en: '🇹🇷 Turkish Verbs', fi: '🇹🇷 Turkin verbit', tr: '🇹🇷 Türkçe Fiiller', sv: '🇹🇷 Turkiska verb' },
+      prompts: {
+        en: 'Essential Turkish verbs and connectors',
+        fi: 'Turkin perusverbit ja sanat',
+        tr: 'Temel Türkçe fiiller',
+        sv: 'Turkiska verb och grunder'
       }
     },
     {
@@ -163,11 +287,16 @@
       for (const kw of pack.keywords) {
         if (q.includes(kw)) score += kw.length >= 6 ? 2 : 1;
       }
-      if (pack.requiresBothOrExact) {
-        const hitSpecific = pack.requiresBothOrExact.some((kw) => q.includes(kw));
-        if (!hitSpecific) score = 0;
-        else score += 3;
+
+      const hitExact = Array.isArray(pack.exactPhrases) && pack.exactPhrases.some((ph) => q.includes(ph));
+      if (hitExact) {
+        score += 8;
+      } else if (Array.isArray(pack.requiresGroups) && pack.requiresGroups.length) {
+        const allGroupsHit = pack.requiresGroups.every((grp) => grp.some((kw) => q.includes(kw)));
+        if (!allGroupsHit) score = 0;
+        else score += 3 * pack.requiresGroups.length;
       }
+
       if (score > bestScore) {
         bestScore = score;
         bestPack = pack;
@@ -283,7 +412,11 @@
                 ? `Skriv rätt ord/begrepp för: "${item.back}" → ________`
                 : `Type the word or term for "${item.back}": ________`,
           correctAnswer: item.front,
-          acceptedAnswers: [item.front, item.front.split('(')[0].trim()],
+          acceptedAnswers: Array.from(new Set([
+            item.front,
+            item.front.replace(/[?.!…]+$/g, '').trim(),
+            item.front.split('(')[0].trim()
+          ])).filter(Boolean),
           hint: item.fillHint || item.hint || '',
           explanation: `${item.front} = ${item.back}`,
           sourceDocName: pack.title,
