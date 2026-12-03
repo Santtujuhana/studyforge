@@ -198,6 +198,9 @@
               <span data-i18n="loadSamples">Load Sample Study PDFs</span>
             </button>
             <button class="btn btn-ghost" id="btn-library-report" data-i18n="reportBtn">Report / Feedback</button>
+            <button class="btn btn-secondary hidden" id="btn-move-selected">
+              <span id="move-selected-label">Move (0)</span>
+            </button>
             <button class="btn btn-primary hidden" id="btn-create-from-selected">
               <span id="create-selected-label">Create Exam (0)</span>
             </button>
@@ -245,6 +248,15 @@
             <div class="progress-bar-track"><div class="progress-bar-fill" id="upload-progress-fill"></div></div>
             <div class="upload-progress-text" id="upload-progress-text" data-i18n="readingPdf">Reading PDF...</div>
           </div>
+        </div>
+
+        <!-- Document Folders Bar -->
+        <div class="folders-bar hidden" id="library-folders-bar">
+          <div class="folders-bar-head">
+            <span class="folders-bar-title" data-i18n="foldersTitle">Folders</span>
+            <button type="button" class="btn btn-secondary btn-xs" id="btn-new-folder">+ <span data-i18n="newFolderBtn">New Folder</span></button>
+          </div>
+          <div class="folder-list" id="library-folder-list"></div>
         </div>
 
         <!-- Filter & Search Bar -->
@@ -298,6 +310,10 @@
               </div>
             </div>
             <p class="helper-text" data-i18n="sourceHelper">Select one or more PDFs. Optionally filter specific page ranges (e.g. 1-3, 5).</p>
+            <div class="create-folder-filter hidden" id="create-folder-filter-wrap">
+              <label for="create-folder-filter" data-i18n="folderLabel">Folder:</label>
+              <select id="create-folder-filter" class="input-compact"></select>
+            </div>
             <div class="source-checklist" id="create-source-list"></div>
             <div class="empty-inline hidden" id="create-no-docs">
               <span data-i18n="noDocsInLibrary">No PDFs in your library yet.</span>
@@ -650,6 +666,10 @@
             <input type="text" id="preview-subject-edit" class="input-compact" />
             <button type="button" class="btn btn-secondary btn-sm" id="btn-save-doc-subject" data-i18n="saveSubjectBtn">Save Subject</button>
           </div>
+          <div class="inline-actions wrap">
+            <label for="preview-folder-select" data-i18n="folderLabel">Folder:</label>
+            <select id="preview-folder-select" class="input-compact"></select>
+          </div>
           <div class="preview-topics" id="preview-topics"></div>
         </div>
         <div class="doc-pages-list" id="preview-pages-list"></div>
@@ -906,6 +926,49 @@
         <button type="button" class="btn btn-secondary" id="btn-report-copy" data-i18n="reportCopyBtn">Copy Report</button>
         <button type="button" class="btn btn-secondary hidden" id="btn-report-share" data-i18n="reportShareBtn">Share Report</button>
         <button type="button" class="btn btn-primary" id="btn-report-github" data-i18n="reportSendGithubBtn">Open GitHub Issue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE / RENAME FOLDER -->
+  <div class="modal-backdrop hidden" id="modal-folder-edit" role="dialog" aria-modal="true" aria-labelledby="modal-folder-edit-title">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2 id="modal-folder-edit-title" data-i18n="folderModalNewTitle">New Folder</h2>
+        <button class="icon-btn modal-close" data-close-modal="modal-folder-edit" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="folder-name-input" data-i18n="folderNameLabel">Folder Name</label>
+          <input type="text" id="folder-name-input" class="input" maxlength="60" placeholder="e.g. Calculus, Exam 1, Finnish" data-i18n-placeholder="folderNamePlaceholder" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-folder-edit" data-i18n="cancelBtn">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-save-folder" data-i18n="saveFolderBtn">Save Folder</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: MOVE DOCUMENT(S) TO FOLDER -->
+  <div class="modal-backdrop hidden" id="modal-move-folder" role="dialog" aria-modal="true" aria-labelledby="modal-move-folder-title">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-move-folder-title" data-i18n="moveModalTitle">Move to Folder</h2>
+          <div class="modal-subtitle" id="move-folder-subtitle"></div>
+        </div>
+        <button class="icon-btn modal-close" data-close-modal="modal-move-folder" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="move-folder-options" id="move-folder-options"></div>
+        <div class="move-create-row">
+          <input type="text" id="move-new-folder-input" class="input" maxlength="60" placeholder="Or type a new folder name..." data-i18n-placeholder="createAndMovePlaceholder" />
+          <button type="button" class="btn btn-primary btn-sm" id="btn-create-and-move" data-i18n="createAndMoveBtn">Create &amp; Move</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-move-folder" data-i18n="closeBtn">Close</button>
       </div>
     </div>
   </div>

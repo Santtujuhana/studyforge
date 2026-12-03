@@ -13,6 +13,7 @@
   const MATCH_BEST_KEY = 'studyforge_match_best';
   const REPORTS_KEY = 'studyforge_reports';
   const POMODORO_KEY = 'studyforge_pomodoros';
+  const FOLDERS_KEY = 'studyforge_folders';
   const FALLBACK_PREFIX = 'studyforge_store_';
 
   const BOX_INTERVALS_MS = [
@@ -397,6 +398,39 @@
     return false;
   }
 
+  function getFolders() {
+    try {
+      const raw = global.localStorage.getItem(FOLDERS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter((f) => f && f.id && f.name)
+        .map((f) => ({
+          id: String(f.id),
+          name: String(f.name).trim(),
+          createdAt: Number(f.createdAt) || Date.now()
+        }));
+    } catch (_err) {
+      return [];
+    }
+  }
+
+  function saveFolders(folders) {
+    const clean = Array.isArray(folders)
+      ? folders
+          .filter((f) => f && f.id && f.name && String(f.name).trim())
+          .map((f) => ({
+            id: String(f.id),
+            name: String(f.name).trim(),
+            createdAt: Number(f.createdAt) || Date.now()
+          }))
+      : [];
+    try {
+      global.localStorage.setItem(FOLDERS_KEY, JSON.stringify(clean));
+    } catch (_err) {}
+    return clean;
+  }
+
   async function exportAll() {
     const [documents, exams, attempts, weakSpots, occlusionDecks] = await Promise.all([
       getAll('documents'),
@@ -414,6 +448,7 @@
       attempts,
       weakSpots,
       occlusionDecks,
+      folders: getFolders(),
       studyLog: getStudyLog(),
       examDates: getExamDates(),
       reminderPrefs: getReminderPrefs(),
@@ -476,6 +511,20 @@
         }
       }
     }
+    if (Array.isArray(payload.folders)) {
+      const existing = getFolders();
+      const byId = new Map(existing.map((f) => [f.id, f]));
+      for (const f of payload.folders) {
+        if (f && f.id && f.name && String(f.name).trim()) {
+          byId.set(String(f.id), {
+            id: String(f.id),
+            name: String(f.name).trim(),
+            createdAt: Number(f.createdAt) || Date.now()
+          });
+        }
+      }
+      saveFolders(Array.from(byId.values()));
+    }
     if (payload.studyLog && typeof payload.studyLog === 'object') {
       const merged = Object.assign({}, getStudyLog(), payload.studyLog);
       saveStudyLog(merged);
@@ -496,6 +545,7 @@
     await Promise.all(STORES.map((s) => clearStore(s)));
     saveStudyLog({});
     saveExamDates({});
+    saveFolders([]);
   }
 
   function getReports() {
@@ -553,6 +603,8 @@
     saveReport,
     getPomodoroCount,
     incrementPomodoroCount,
+    getFolders,
+    saveFolders,
     documents: {
       getAll: () => getAll('documents'),
       get: (id) => getById('documents', id),

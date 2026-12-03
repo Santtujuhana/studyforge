@@ -45,8 +45,13 @@
     createSelectedDocIds: new Set(),
     pageRanges: {},
     librarySubjectFilter: 'ALL',
+    libraryFolderFilter: 'ALL',
+    createFolderFilter: 'ALL',
     librarySearch: '',
     previewDocId: null,
+    folders: Storage.getFolders ? Storage.getFolders() : [],
+    editingFolderId: null,
+    movingDocIds: [],
 
     // Create config
     mode: 'practice',
@@ -320,6 +325,13 @@
     state.attempts = attempts.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
     state.weakSpots = weakSpots;
     state.occlusionDecks = occlusionDecks.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+    state.folders = Storage.getFolders ? Storage.getFolders() : [];
+    if (state.libraryFolderFilter !== 'ALL' && state.libraryFolderFilter !== 'UNFILED' && !state.folders.some((f) => f.id === state.libraryFolderFilter)) {
+      state.libraryFolderFilter = 'ALL';
+    }
+    if (state.createFolderFilter !== 'ALL' && state.createFolderFilter !== 'UNFILED' && !state.folders.some((f) => f.id === state.createFolderFilter)) {
+      state.createFolderFilter = 'ALL';
+    }
 
     const docBadge = $('badge-docs');
     if (docBadge) docBadge.textContent = String(state.documents.length);
@@ -608,6 +620,272 @@
     });
   }
 
+  function getFolderById(id) {
+    if (!id) return null;
+    return state.folders.find((f) => f.id === id) || null;
+  }
+
+  function createOrFindFolder(name) {
+    const clean = String(name || '').trim();
+    if (!clean) return null;
+    const existing = state.folders.find((f) => f.name.toLowerCase() === clean.toLowerCase());
+    if (existing) return existing;
+    const nextFolder = {
+      id: Storage.uid('fld'),
+      name: clean,
+      createdAt: Date.now()
+    };
+    state.folders = Storage.saveFolders(state.folders.concat([nextFolder]));
+    return nextFolder;
+  }
+
+  function renameFolder(id, newName) {
+    const clean = String(newName || '').trim();
+    if (!clean) return false;
+    state.folders = Storage.saveFolders(
+      state.folders.map((f) => (f.id === id ? Object.assign({}, f, { name: clean }) : f))
+    );
+    return true;
+  }
+
+  async function deleteFolder(id) {
+    const folder = getFolderById(id);
+    if (!folder) return;
+    if (!global.confirm(t('confirmDeleteFolder', { name: folder.name }))) return;
+
+    const affected = state.documents.filter((d) => d.folderId === id);
+    for (const doc of affected) {
+      doc.folderId = null;
+      await Storage.documents.save(doc);
+    }
+
+    state.folders = Storage.saveFolders(state.folders.filter((f) => f.id !== id));
+    if (state.libraryFolderFilter === id) state.libraryFolderFilter = 'ALL';
+    if (state.createFolderFilter === id) state.createFolderFilter = 'ALL';
+    await reloadData();
+    renderLibrary();
+    if (state.view === 'create') renderCreateView();
+    showToast(t('toastFolderDeleted'), 'success');
+  }
+
+  async function moveDocumentsToFolder(docIds, targetFolderId, silent) {
+    const ids = Array.isArray(docIds) ? docIds.filter(Boolean) : [];
+    if (!ids.length) return;
+    const targetFolder = targetFolderId ? getFolderById(targetFolderId) : null;
+    const finalFolderId = targetFolder ? targetFolder.id : null;
+
+    let updated = 0;
+    for (const id of ids) {
+      const doc = state.documents.find((d) => d.id === id);
+      if (!doc) continue;
+      doc.folderId = finalFolderId;
+      await Storage.documents.save(doc);
+      updated++;
+    }
+
+    if (updated > 0) {
+      await reloadData();
+      renderLibrary();
+      if (state.view === 'create') renderCreateView();
+      if (!silent) {
+        showToast(
+          targetFolder ? t('toastMovedToFolder', { name: targetFolder.name }) : t('toastMovedUnfiled'),
+          'success'
+        );
+      }
+    }
+  }
+
+  function openFolderEditModal(folderId) {
+    state.editingFolderId = folderId || null;
+    const titleEl = $('modal-folder-edit-title');
+    const inp = $('folder-name-input');
+    const existing = folderId ? getFolderById(folderId) : null;
+    if (titleEl) {
+      titleEl.textContent = existing ? t('folderModalRenameTitle') : t('folderModalNewTitle');
+    }
+    if (inp) {
+      inp.value = existing ? existing.name : '';
+    }
+    openModal('modal-folder-edit');
+    if (inp) setTimeout(() => inp.focus(), 40);
+  }
+
+  function openMoveFolderModal(docIds) {
+    const ids = Array.isArray(docIds) ? docIds.filter(Boolean) : [];
+    if (!ids.length) return;
+    state.movingDocIds = ids;
+
+    const sub = $('move-folder-subtitle');
+    if (sub) {
+      if (ids.length === 1) {
+        const doc = state.documents.find((d) => d.id === ids[0]);
+        sub.textContent = t('moveModalSingle', { name: doc ? doc.name : 'Document' });
+      } else {
+        sub.textContent = t('moveModalBulk', { n: ids.length });
+      }
+    }
+
+    const inp = $('move-new-folder-input');
+    if (inp) inp.value = '';
+
+    const activeFolders = new Set(
+      ids
+        .map((id) => state.documents.find((d) => d.id === id))
+        .filter(Boolean)
+        .map((d) => (d.folderId && getFolderById(d.folderId) ? d.folderId : '__UNFILED__'))
+    );
+    const singleCurrent = activeFolders.size === 1 ? Array.from(activeFolders)[0] : null;
+
+    const counts = new Map();
+    let unfiledCount = 0;
+    for (const d of state.documents) {
+      if (d.folderId && getFolderById(d.folderId)) {
+        counts.set(d.folderId, (counts.get(d.folderId) || 0) + 1);
+      } else {
+        unfiledCount++;
+      }
+    }
+
+    const optsEl = $('move-folder-options');
+    if (optsEl) {
+      const folderButtons = state.folders.map((f) => {
+        const isCur = singleCurrent === f.id;
+        return `
+          <button type="button" class="move-folder-option ${isCur ? 'current' : ''}" data-move-target="${escapeHtml(f.id)}">
+            <span>📁 ${escapeHtml(f.name)}</span>
+            <span class="folder-count">${counts.get(f.id) || 0}${isCur ? ' ✓' : ''}</span>
+          </button>
+        `;
+      }).join('');
+
+      const unfiledIsCur = singleCurrent === '__UNFILED__';
+      optsEl.innerHTML = `
+        <button type="button" class="move-folder-option ${unfiledIsCur ? 'current' : ''}" data-move-target="">
+          <span>📄 ${escapeHtml(t('unfiledFolder'))}</span>
+          <span class="folder-count">${unfiledCount}${unfiledIsCur ? ' ✓' : ''}</span>
+        </button>
+        ${folderButtons}
+      `;
+
+      optsEl.querySelectorAll('[data-move-target]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const targetId = btn.dataset.moveTarget || null;
+          const targetIds = state.movingDocIds.slice();
+          closeAllModals();
+          await moveDocumentsToFolder(targetIds, targetId);
+        });
+      });
+    }
+
+    openModal('modal-move-folder');
+  }
+
+  function renderLibraryFoldersBar() {
+    const bar = $('library-folders-bar');
+    const list = $('library-folder-list');
+    if (!bar || !list) return;
+
+    const hasContent = state.documents.length > 0 || state.folders.length > 0;
+    bar.classList.toggle('hidden', !hasContent);
+    if (!hasContent) return;
+
+    const counts = new Map();
+    let unfiledCount = 0;
+    for (const d of state.documents) {
+      if (d.folderId && getFolderById(d.folderId)) {
+        counts.set(d.folderId, (counts.get(d.folderId) || 0) + 1);
+      } else {
+        unfiledCount++;
+      }
+    }
+
+    const allBtn = `
+      <div class="folder-chip ${state.libraryFolderFilter === 'ALL' ? 'active' : ''}" role="button" tabindex="0" data-folder-filter="ALL">
+        <span>📚</span>
+        <span class="folder-chip-name">${escapeHtml(t('allDocsFolder'))}</span>
+        <span class="folder-count">${state.documents.length}</span>
+      </div>
+    `;
+
+    const unfiledBtn = state.folders.length > 0 ? `
+      <div class="folder-chip ${state.libraryFolderFilter === 'UNFILED' ? 'active' : ''}" role="button" tabindex="0" data-folder-filter="UNFILED" data-drop-folder="">
+        <span>📄</span>
+        <span class="folder-chip-name">${escapeHtml(t('unfiledFolder'))}</span>
+        <span class="folder-count">${unfiledCount}</span>
+      </div>
+    ` : '';
+
+    const folderChips = state.folders.map((f) => {
+      const isAct = state.libraryFolderFilter === f.id;
+      return `
+        <div class="folder-chip ${isAct ? 'active' : ''}" role="button" tabindex="0" data-folder-filter="${escapeHtml(f.id)}" data-drop-folder="${escapeHtml(f.id)}">
+          <span>📁</span>
+          <span class="folder-chip-name">${escapeHtml(f.name)}</span>
+          <span class="folder-count">${counts.get(f.id) || 0}</span>
+          <span class="folder-chip-actions">
+            <button type="button" class="folder-mini-btn btn-rename-folder" data-folder-id="${escapeHtml(f.id)}" title="${escapeHtml(t('folderModalRenameTitle'))}">✎</button>
+            <button type="button" class="folder-mini-btn btn-delete-folder" data-folder-id="${escapeHtml(f.id)}" title="Delete">&times;</button>
+          </span>
+        </div>
+      `;
+    }).join('');
+
+    list.innerHTML = `${allBtn}${unfiledBtn}${folderChips}`;
+
+    list.querySelectorAll('[data-folder-filter]').forEach((chip) => {
+      const activate = () => {
+        state.libraryFolderFilter = chip.dataset.folderFilter;
+        renderLibrary();
+      };
+      chip.addEventListener('click', (e) => {
+        if (e.target.closest('.folder-chip-actions')) return;
+        activate();
+      });
+      chip.addEventListener('keydown', (e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('.folder-chip-actions')) {
+          e.preventDefault();
+          activate();
+        }
+      });
+
+      if (chip.hasAttribute('data-drop-folder')) {
+        chip.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          chip.classList.add('drop-target');
+        });
+        chip.addEventListener('dragleave', () => {
+          chip.classList.remove('drop-target');
+        });
+        chip.addEventListener('drop', async (e) => {
+          e.preventDefault();
+          chip.classList.remove('drop-target');
+          const draggedId = e.dataTransfer ? e.dataTransfer.getData('text/plain') : '';
+          if (!draggedId) return;
+          const targetFolderId = chip.dataset.dropFolder || null;
+          const moveIds = state.selectedDocIds.has(draggedId) && state.selectedDocIds.size > 1
+            ? Array.from(state.selectedDocIds)
+            : [draggedId];
+          await moveDocumentsToFolder(moveIds, targetFolderId);
+        });
+      }
+    });
+
+    list.querySelectorAll('.btn-rename-folder').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openFolderEditModal(btn.dataset.folderId);
+      });
+    });
+
+    list.querySelectorAll('.btn-delete-folder').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await deleteFolder(btn.dataset.folderId);
+      });
+    });
+  }
+
   function renderLibrary() {
     const welcome = $('welcome-guide-card');
     if (welcome) {
@@ -616,21 +894,34 @@
     }
     renderExamCountdownBar();
     renderOcclusionDecksSection();
+    renderLibraryFoldersBar();
     const grid = $('doc-grid');
     const empty = $('library-empty');
     const pillsWrap = $('subject-filter-pills');
     const toolbar = $('library-toolbar');
     const createBtn = $('btn-create-from-selected');
     const createLbl = $('create-selected-label');
+    const moveBtn = $('btn-move-selected');
+    const moveLbl = $('move-selected-label');
+
+    const folderScopedDocs = state.documents.filter((d) => {
+      if (state.libraryFolderFilter === 'ALL') return true;
+      const validFolder = d.folderId && getFolderById(d.folderId);
+      if (state.libraryFolderFilter === 'UNFILED') return !validFolder;
+      return d.folderId === state.libraryFolderFilter;
+    });
 
     const subjects = ['ALL'];
     const seenSub = new Set();
-    for (const d of state.documents) {
+    for (const d of folderScopedDocs) {
       const sub = (d.subject || 'General').trim();
       if (!seenSub.has(sub.toLowerCase())) {
         seenSub.add(sub.toLowerCase());
         subjects.push(sub);
       }
+    }
+    if (state.librarySubjectFilter !== 'ALL' && !subjects.includes(state.librarySubjectFilter)) {
+      state.librarySubjectFilter = 'ALL';
     }
 
     pillsWrap.innerHTML = subjects.map((s) => {
@@ -647,7 +938,7 @@
     });
 
     const query = state.librarySearch.trim().toLowerCase();
-    const filtered = state.documents.filter((d) => {
+    const filtered = folderScopedDocs.filter((d) => {
       const sub = (d.subject || 'General').trim();
       if (state.librarySubjectFilter !== 'ALL' && sub !== state.librarySubjectFilter) return false;
       if (query) {
@@ -669,17 +960,24 @@
     if (state.selectedDocIds.size > 0) {
       createBtn.classList.remove('hidden');
       if (createLbl) createLbl.textContent = t('createSelected', { n: state.selectedDocIds.size });
+      if (moveBtn) moveBtn.classList.remove('hidden');
+      if (moveLbl) moveLbl.textContent = t('moveSelectedBtn', { n: state.selectedDocIds.size });
     } else {
       createBtn.classList.add('hidden');
+      if (moveBtn) moveBtn.classList.add('hidden');
     }
 
     if (!filtered.length && state.documents.length > 0) {
-      grid.innerHTML = `<div class="card" style="grid-column:1/-1;text-align:center;">${escapeHtml(t('noMatchingDocs'))}</div>`;
+      const emptyMsg = !query && state.libraryFolderFilter !== 'ALL' && folderScopedDocs.length === 0
+        ? t('emptyFolderText')
+        : t('noMatchingDocs');
+      grid.innerHTML = `<div class="card" style="grid-column:1/-1;text-align:center;">${escapeHtml(emptyMsg)}</div>`;
       return;
     }
 
     grid.innerHTML = filtered.map((doc) => {
       const isSelected = state.selectedDocIds.has(doc.id);
+      const docFolder = getFolderById(doc.folderId);
       const topicsHtml = (doc.topics || []).slice(0, 4).map((tp) => `<span class="topic-chip">${escapeHtml(tp)}</span>`).join('');
       const warnHtml = doc.warning === 'SCANNED_PDF'
         ? `<div class="topic-chip" style="background:var(--warning-soft);color:var(--warning-ink);">${escapeHtml(t('scannedWarning'))}</div>`
@@ -687,13 +985,16 @@
       const pageLabel = doc.pageCount === 1 ? t('pageWord') : t('pagesWord');
 
       return `
-        <article class="doc-card ${isSelected ? 'selected' : ''}" data-doc-id="${escapeHtml(doc.id)}">
+        <article class="doc-card ${isSelected ? 'selected' : ''}" data-doc-id="${escapeHtml(doc.id)}" draggable="true">
           <div class="doc-card-top">
             <label class="doc-checkbox-wrap">
               <input type="checkbox" class="doc-select-cb" data-id="${escapeHtml(doc.id)}" ${isSelected ? 'checked' : ''} />
               <span class="doc-title">${escapeHtml(doc.name)}</span>
             </label>
-            <span class="subject-badge">${escapeHtml(doc.subject || 'General')}</span>
+            <div class="doc-badges-row">
+              ${docFolder ? `<span class="folder-badge">📁 ${escapeHtml(docFolder.name)}</span>` : ''}
+              <span class="subject-badge">${escapeHtml(doc.subject || 'General')}</span>
+            </div>
           </div>
           <div class="doc-meta">
             <span>${doc.pageCount || 1} ${escapeHtml(pageLabel)}</span>
@@ -704,6 +1005,7 @@
           <div class="doc-card-actions">
             <div class="inline-actions">
               <button class="btn btn-ghost btn-xs btn-preview-doc" data-id="${escapeHtml(doc.id)}">${escapeHtml(t('previewBtn'))}</button>
+              <button class="btn btn-ghost btn-xs btn-move-doc" data-id="${escapeHtml(doc.id)}">📁 ${escapeHtml(t('moveBtn'))}</button>
               ${doc.warning === 'SCANNED_PDF' ? `<button class="btn btn-secondary btn-xs btn-ocr-doc" data-id="${escapeHtml(doc.id)}">OCR</button>` : ''}
             </div>
             <div class="inline-actions">
@@ -723,8 +1025,25 @@
       });
     });
 
+    grid.querySelectorAll('.doc-card').forEach((card) => {
+      card.addEventListener('dragstart', (e) => {
+        card.classList.add('dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', card.dataset.docId);
+        }
+      });
+      card.addEventListener('dragend', () => {
+        card.classList.remove('dragging');
+      });
+    });
+
     grid.querySelectorAll('.btn-preview-doc').forEach((btn) => {
       btn.addEventListener('click', () => openDocPreview(btn.dataset.id));
+    });
+
+    grid.querySelectorAll('.btn-move-doc').forEach((btn) => {
+      btn.addEventListener('click', () => openMoveFolderModal([btn.dataset.id]));
     });
 
     grid.querySelectorAll('.btn-ocr-doc').forEach((btn) => {
@@ -784,6 +1103,10 @@
           return;
         }
 
+        const activeUploadFolderId = (state.libraryFolderFilter !== 'ALL' && state.libraryFolderFilter !== 'UNFILED' && getFolderById(state.libraryFolderFilter))
+          ? state.libraryFolderFilter
+          : null;
+
         if (/\.(png|jpe?g|webp)$/i.test(lowerName) || (file.type && file.type.startsWith('image/'))) {
           const ocrLang = state.settings.uiLanguage === 'fi' ? 'fin+eng' : 'eng+fin';
           const parsedImg = await Ocr.runOcrOnImageFile(file, ocrLang, (pct, msg) => {
@@ -792,6 +1115,7 @@
           });
           parsedImg.id = Storage.uid('doc');
           parsedImg.subject = subjectVal;
+          parsedImg.folderId = activeUploadFolderId;
           parsedImg.topics = PdfParser.deriveTopics ? PdfParser.deriveTopics(parsedImg.pages) : [];
           await Storage.documents.save(parsedImg);
           state.selectedDocIds.add(parsedImg.id);
@@ -807,6 +1131,7 @@
           });
           parsedOffice.id = Storage.uid('doc');
           parsedOffice.subject = subjectVal;
+          parsedOffice.folderId = activeUploadFolderId;
           await Storage.documents.save(parsedOffice);
           state.selectedDocIds.add(parsedOffice.id);
           state.createSelectedDocIds.add(parsedOffice.id);
@@ -823,6 +1148,7 @@
 
         parsed.id = Storage.uid('doc');
         parsed.subject = subjectVal;
+        parsed.folderId = activeUploadFolderId;
         await Storage.documents.save(parsed);
         if (rawBuf) state.rawPdfBuffers.set(parsed.id, rawBuf);
         state.selectedDocIds.add(parsed.id);
@@ -920,6 +1246,14 @@
     $('modal-doc-title').textContent = doc.name;
     $('modal-doc-meta').textContent = `${doc.pageCount} ${t('pagesWord')} · ${(doc.wordCount || 0).toLocaleString()} ${t('wordsWord')} · ${formatBytes(doc.fileSize)}`;
     $('preview-subject-edit').value = doc.subject || 'General';
+    const folderSel = $('preview-folder-select');
+    if (folderSel) {
+      folderSel.innerHTML = [
+        `<option value="">${escapeHtml(t('noFolderOption'))}</option>`,
+        ...state.folders.map((f) => `<option value="${escapeHtml(f.id)}">📁 ${escapeHtml(f.name)}</option>`)
+      ].join('');
+      folderSel.value = doc.folderId && getFolderById(doc.folderId) ? doc.folderId : '';
+    }
     const ocrBanner = $('preview-ocr-banner');
     if (ocrBanner) ocrBanner.classList.toggle('hidden', doc.warning !== 'SCANNED_PDF');
 
@@ -987,19 +1321,41 @@
 
     renderTopicStarterChips();
 
+    const filterWrap = $('create-folder-filter-wrap');
+    const filterSel = $('create-folder-filter');
+    if (filterWrap && filterSel) {
+      filterWrap.classList.toggle('hidden', state.folders.length === 0 || state.documents.length === 0);
+      if (state.folders.length > 0) {
+        filterSel.innerHTML = [
+          `<option value="ALL">${escapeHtml(t('allFoldersFilter'))}</option>`,
+          `<option value="UNFILED">${escapeHtml(t('unfiledFolder'))}</option>`,
+          ...state.folders.map((f) => `<option value="${escapeHtml(f.id)}">📁 ${escapeHtml(f.name)}</option>`)
+        ].join('');
+        filterSel.value = state.createFolderFilter;
+      }
+    }
+
+    const createDocs = state.documents.filter((doc) => {
+      if (state.createFolderFilter === 'ALL') return true;
+      const validFolder = doc.folderId && getFolderById(doc.folderId);
+      if (state.createFolderFilter === 'UNFILED') return !validFolder;
+      return doc.folderId === state.createFolderFilter;
+    });
+
     emptyEl.classList.toggle('hidden', state.documents.length > 0);
     listEl.classList.toggle('hidden', state.documents.length === 0);
 
-    listEl.innerHTML = state.documents.map((doc) => {
+    listEl.innerHTML = createDocs.length ? createDocs.map((doc) => {
       const checked = state.createSelectedDocIds.has(doc.id);
       const rangeVal = state.pageRanges[doc.id] || '';
+      const docFolder = getFolderById(doc.folderId);
       return `
         <div class="source-item ${checked ? 'checked' : ''}">
           <label class="source-item-main">
             <input type="checkbox" class="create-doc-cb" data-id="${escapeHtml(doc.id)}" ${checked ? 'checked' : ''} />
             <div>
               <div class="source-item-name">${escapeHtml(doc.name)}</div>
-              <div class="source-item-meta">${escapeHtml(doc.subject || 'General')} · ${doc.pageCount} ${escapeHtml(t('pagesWord'))} · ${doc.wordCount.toLocaleString()} ${escapeHtml(t('wordsWord'))}</div>
+              <div class="source-item-meta">${docFolder ? `📁 ${escapeHtml(docFolder.name)} · ` : ''}${escapeHtml(doc.subject || 'General')} · ${doc.pageCount} ${escapeHtml(t('pagesWord'))} · ${doc.wordCount.toLocaleString()} ${escapeHtml(t('wordsWord'))}</div>
             </div>
           </label>
           ${doc.pageCount > 1 ? `
@@ -1010,7 +1366,7 @@
           ` : ''}
         </div>
       `;
-    }).join('');
+    }).join('') : `<div class="empty-inline">${escapeHtml(t('emptyFolderText'))}</div>`;
 
     listEl.querySelectorAll('.create-doc-cb').forEach((cb) => {
       cb.addEventListener('change', () => {
@@ -3755,7 +4111,14 @@
     });
 
     $('btn-select-all-docs').addEventListener('click', () => {
-      state.createSelectedDocIds = new Set(state.documents.map((d) => d.id));
+      state.createDocsInitialized = true;
+      const visible = state.documents.filter((doc) => {
+        if (state.createFolderFilter === 'ALL') return true;
+        const validFolder = doc.folderId && getFolderById(doc.folderId);
+        if (state.createFolderFilter === 'UNFILED') return !validFolder;
+        return doc.folderId === state.createFolderFilter;
+      });
+      state.createSelectedDocIds = new Set(visible.map((d) => d.id));
       suggestExamTitle();
       renderCreateView();
     });
@@ -3892,12 +4255,87 @@
       await Storage.clearAllData();
       state.selectedDocIds.clear();
       state.createSelectedDocIds.clear();
+      state.libraryFolderFilter = 'ALL';
+      state.createFolderFilter = 'ALL';
       state.activeExam = null;
       state.activeAttempt = null;
       state.flashcards = [];
       await reloadData();
       closeAllModals();
       switchView('library');
+    });
+
+    $('btn-new-folder').addEventListener('click', () => openFolderEditModal(null));
+
+    const handleSaveFolder = async () => {
+      const inp = $('folder-name-input');
+      const name = inp ? inp.value.trim() : '';
+      if (!name) {
+        showToast(t('toastFolderNameEmpty'), 'warning');
+        return;
+      }
+      if (state.editingFolderId) {
+        renameFolder(state.editingFolderId, name);
+        state.editingFolderId = null;
+        closeAllModals();
+        await reloadData();
+        renderLibrary();
+        if (state.view === 'create') renderCreateView();
+        showToast(t('toastFolderRenamed', { name }), 'success');
+      } else {
+        const folder = createOrFindFolder(name);
+        if (folder) state.libraryFolderFilter = folder.id;
+        closeAllModals();
+        await reloadData();
+        renderLibrary();
+        if (state.view === 'create') renderCreateView();
+        showToast(t('toastFolderCreated', { name: folder ? folder.name : name }), 'success');
+      }
+    };
+    $('btn-save-folder').addEventListener('click', handleSaveFolder);
+    $('folder-name-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleSaveFolder();
+      }
+    });
+
+    $('btn-move-selected').addEventListener('click', () => {
+      if (state.selectedDocIds.size > 0) {
+        openMoveFolderModal(Array.from(state.selectedDocIds));
+      }
+    });
+
+    const handleCreateAndMove = async () => {
+      const inp = $('move-new-folder-input');
+      const name = inp ? inp.value.trim() : '';
+      if (!name) {
+        showToast(t('toastFolderNameEmpty'), 'warning');
+        return;
+      }
+      const folder = createOrFindFolder(name);
+      const targetIds = state.movingDocIds.slice();
+      closeAllModals();
+      if (folder) {
+        await moveDocumentsToFolder(targetIds, folder.id);
+      }
+    };
+    $('btn-create-and-move').addEventListener('click', handleCreateAndMove);
+    $('move-new-folder-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleCreateAndMove();
+      }
+    });
+
+    $('preview-folder-select').addEventListener('change', async (e) => {
+      if (!state.previewDocId) return;
+      await moveDocumentsToFolder([state.previewDocId], e.target.value || null);
+    });
+
+    $('create-folder-filter').addEventListener('change', (e) => {
+      state.createFolderFilter = e.target.value || 'ALL';
+      renderCreateView();
     });
 
     $('btn-save-doc-subject').addEventListener('click', async () => {
@@ -3945,10 +4383,14 @@
       }));
       const fullText = parsedPages.map((p) => p.text).join('\n\n');
       const wordCount = fullText.split(/\s+/).filter(Boolean).length;
+      const activeUploadFolderId = (state.libraryFolderFilter !== 'ALL' && state.libraryFolderFilter !== 'UNFILED' && getFolderById(state.libraryFolderFilter))
+        ? state.libraryFolderFilter
+        : null;
       const doc = {
         id: Storage.uid('doc'),
         name: title.endsWith('.txt') ? title : `${title}.txt`,
         subject,
+        folderId: activeUploadFolderId,
         size: rawText.length,
         pageCount: parsedPages.length,
         wordCount,

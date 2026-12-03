@@ -579,7 +579,7 @@
   function buildReportText(opts) {
     const q = opts.question;
     const lines = [
-      `ParsecStudy Feedback / Report (v16)`,
+      `ParsecStudy Feedback / Report (v17)`,
       `Category: ${opts.category || 'bug'}`,
       `UI Language: ${opts.uiLanguage || 'en'}`,
       `Viewport: ${global.innerWidth || 0}x${global.innerHeight || 0}`,
