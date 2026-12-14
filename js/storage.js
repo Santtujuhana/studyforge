@@ -14,6 +14,7 @@
   const REPORTS_KEY = 'studyforge_reports';
   const POMODORO_KEY = 'studyforge_pomodoros';
   const FOLDERS_KEY = 'studyforge_folders';
+  const TOMBSTONES_KEY = 'studyforge_sync_tombstones';
   const FALLBACK_PREFIX = 'studyforge_store_';
 
   const BOX_INTERVALS_MS = [
@@ -408,7 +409,8 @@
         .map((f) => ({
           id: String(f.id),
           name: String(f.name).trim(),
-          createdAt: Number(f.createdAt) || Date.now()
+          createdAt: Number(f.createdAt) || Date.now(),
+          updatedAt: Number(f.updatedAt) || Number(f.createdAt) || Date.now()
         }));
     } catch (_err) {
       return [];
@@ -422,13 +424,78 @@
           .map((f) => ({
             id: String(f.id),
             name: String(f.name).trim(),
-            createdAt: Number(f.createdAt) || Date.now()
+            createdAt: Number(f.createdAt) || Date.now(),
+            updatedAt: Number(f.updatedAt) || Number(f.createdAt) || Date.now()
           }))
       : [];
     try {
       global.localStorage.setItem(FOLDERS_KEY, JSON.stringify(clean));
     } catch (_err) {}
     return clean;
+  }
+
+  function emptyTombstones() {
+    return { documents: {}, folders: {}, exams: {}, occlusionDecks: {} };
+  }
+
+  function getTombstones() {
+    const empty = emptyTombstones();
+    try {
+      const raw = global.localStorage.getItem(TOMBSTONES_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      if (!parsed || typeof parsed !== 'object') return empty;
+      const cutoff = Date.now() - 90 * 24 * 3600 * 1000;
+      Object.keys(empty).forEach((bucket) => {
+        const src = parsed[bucket];
+        if (src && typeof src === 'object') {
+          Object.entries(src).forEach(([id, ts]) => {
+            const num = Number(ts) || 0;
+            if (num > cutoff) empty[bucket][id] = num;
+          });
+        }
+      });
+      return empty;
+    } catch (_err) {
+      return empty;
+    }
+  }
+
+  function saveTombstones(map) {
+    const clean = emptyTombstones();
+    const cutoff = Date.now() - 90 * 24 * 3600 * 1000;
+    if (map && typeof map === 'object') {
+      Object.keys(clean).forEach((bucket) => {
+        const src = map[bucket];
+        if (src && typeof src === 'object') {
+          Object.entries(src).forEach(([id, ts]) => {
+            const num = Number(ts) || 0;
+            if (num > cutoff) clean[bucket][id] = num;
+          });
+        }
+      });
+    }
+    try {
+      global.localStorage.setItem(TOMBSTONES_KEY, JSON.stringify(clean));
+    } catch (_err) {}
+    return clean;
+  }
+
+  function recordTombstone(storeName, id) {
+    if (!storeName || !id) return getTombstones();
+    const map = getTombstones();
+    if (!map[storeName]) map[storeName] = {};
+    map[storeName][String(id)] = Date.now();
+    return saveTombstones(map);
+  }
+
+  function getMatchBestAll() {
+    try {
+      const raw = global.localStorage.getItem(MATCH_BEST_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_err) {
+      return {};
+    }
   }
 
   async function exportAll() {
@@ -441,7 +508,7 @@
     ]);
     const settings = getSettings();
     return {
-      version: 3,
+      version: 4,
       exportedAt: new Date().toISOString(),
       documents,
       exams,
@@ -449,8 +516,11 @@
       weakSpots,
       occlusionDecks,
       folders: getFolders(),
+      tombstones: getTombstones(),
       studyLog: getStudyLog(),
       examDates: getExamDates(),
+      matchBest: getMatchBestAll(),
+      pomodoros: getPomodoroCount(),
       reminderPrefs: getReminderPrefs(),
       settings: {
         theme: settings.theme,
@@ -462,6 +532,36 @@
         outputLanguage: settings.outputLanguage
       }
     };
+  }
+
+  async function replaceFromSyncSnapshot(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return false;
+    const arrayStores = ['documents', 'exams', 'attempts', 'weakSpots', 'occlusionDecks'];
+    for (const storeName of arrayStores) {
+      if (!Array.isArray(snapshot[storeName])) continue;
+      await clearStore(storeName);
+      for (const item of snapshot[storeName]) {
+        if (item && item.id) {
+          await put(storeName, item);
+        }
+      }
+    }
+    if (Array.isArray(snapshot.folders)) saveFolders(snapshot.folders);
+    if (snapshot.tombstones && typeof snapshot.tombstones === 'object') saveTombstones(snapshot.tombstones);
+    if (snapshot.studyLog && typeof snapshot.studyLog === 'object') saveStudyLog(snapshot.studyLog);
+    if (snapshot.examDates && typeof snapshot.examDates === 'object') saveExamDates(snapshot.examDates);
+    if (snapshot.reminderPrefs && typeof snapshot.reminderPrefs === 'object') saveReminderPrefs(snapshot.reminderPrefs);
+    if (snapshot.matchBest && typeof snapshot.matchBest === 'object') {
+      try {
+        global.localStorage.setItem(MATCH_BEST_KEY, JSON.stringify(snapshot.matchBest));
+      } catch (_err) {}
+    }
+    if (typeof snapshot.pomodoros === 'number' && snapshot.pomodoros > getPomodoroCount()) {
+      try {
+        global.localStorage.setItem(POMODORO_KEY, String(snapshot.pomodoros));
+      } catch (_err) {}
+    }
+    return true;
   }
 
   async function importAll(payload) {
@@ -519,7 +619,8 @@
           byId.set(String(f.id), {
             id: String(f.id),
             name: String(f.name).trim(),
-            createdAt: Number(f.createdAt) || Date.now()
+            createdAt: Number(f.createdAt) || Date.now(),
+            updatedAt: Number(f.updatedAt) || Number(f.createdAt) || Date.now()
           });
         }
       }
@@ -546,6 +647,7 @@
     saveStudyLog({});
     saveExamDates({});
     saveFolders([]);
+    saveTombstones({});
   }
 
   function getReports() {
@@ -589,6 +691,7 @@
     saveSettings,
     exportAll,
     importAll,
+    replaceFromSyncSnapshot,
     clearAllData,
     recordQuestionOutcome,
     recordStudyActivity,
@@ -605,6 +708,9 @@
     incrementPomodoroCount,
     getFolders,
     saveFolders,
+    getTombstones,
+    saveTombstones,
+    recordTombstone,
     documents: {
       getAll: () => getAll('documents'),
       get: (id) => getById('documents', id),

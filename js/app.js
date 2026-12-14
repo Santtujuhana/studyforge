@@ -3,6 +3,7 @@
 
   const StudyForge = (global.StudyForge = global.StudyForge || {});
   const Storage = StudyForge.Storage;
+  const CloudSync = StudyForge.CloudSync;
   const I18n = StudyForge.I18n;
   const PdfParser = StudyForge.PdfParser;
   const OfficeParser = StudyForge.OfficeParser;
@@ -336,6 +337,140 @@
     const docBadge = $('badge-docs');
     if (docBadge) docBadge.textContent = String(state.documents.length);
     updateStreakSidebarPill();
+    updateCloudSyncUi();
+  }
+
+  let cloudSyncTimer = null;
+  let lastAutoSyncMs = 0;
+
+  function formatSyncTimestamp(ts) {
+    if (!ts) return t('cloudNeverSynced');
+    try {
+      return new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    } catch (_err) {
+      return new Date(ts).toLocaleTimeString();
+    }
+  }
+
+  function updateCloudSyncUi() {
+    if (!CloudSync) return;
+    const cs = CloudSync.getState();
+    const signedIn = Boolean(cs.token && cs.username);
+
+    const sideLbl = $('sidebar-sync-label');
+    const sideDot = $('sidebar-sync-dot');
+    const mobDot = $('mobile-sync-dot');
+
+    if (sideLbl) {
+      sideLbl.textContent = signedIn ? `@${cs.username}` : t('cloudSyncBtn');
+    }
+    if (sideDot) sideDot.classList.toggle('hidden', !signedIn);
+    if (mobDot) mobDot.classList.toggle('hidden', !signedIn);
+
+    const outPanel = $('cloud-signed-out');
+    const inPanel = $('cloud-signed-in');
+    const outFooter = $('cloud-footer-signed-out');
+    const inFooter = $('cloud-footer-signed-in');
+    if (outPanel) outPanel.classList.toggle('hidden', signedIn);
+    if (inPanel) inPanel.classList.toggle('hidden', !signedIn);
+    if (outFooter) outFooter.classList.toggle('hidden', signedIn);
+    if (inFooter) inFooter.classList.toggle('hidden', !signedIn);
+
+    if (signedIn) {
+      const avatar = $('cloud-avatar-img');
+      if (avatar) {
+        if (cs.avatarUrl) {
+          avatar.src = cs.avatarUrl;
+          avatar.classList.remove('hidden');
+        } else {
+          avatar.classList.add('hidden');
+        }
+      }
+      const userEl = $('cloud-connected-user');
+      if (userEl) userEl.textContent = t('cloudConnectedAs', { user: cs.username });
+      const lastEl = $('cloud-last-synced');
+      if (lastEl) lastEl.textContent = t('cloudLastSynced', { time: formatSyncTimestamp(cs.lastSyncAt) });
+      const statsEl = $('cloud-sync-stats');
+      if (statsEl) {
+        statsEl.textContent = t('cloudStatsSummary', {
+          docs: state.documents.length,
+          folders: state.folders.length,
+          exams: state.exams.length
+        });
+      }
+      const gistLink = $('cloud-gist-link');
+      if (gistLink) {
+        if (cs.gistUrl) {
+          gistLink.href = cs.gistUrl;
+          gistLink.classList.remove('hidden');
+        } else {
+          gistLink.classList.add('hidden');
+        }
+      }
+    }
+  }
+
+  function openCloudSyncModal() {
+    if (!CloudSync) return;
+    const errOut = $('cloud-sync-error');
+    const errIn = $('cloud-signed-in-error');
+    if (errOut) { errOut.textContent = ''; errOut.classList.add('hidden'); }
+    if (errIn) { errIn.textContent = ''; errIn.classList.add('hidden'); }
+    const tokenInp = $('cloud-token-input');
+    if (tokenInp && !CloudSync.isSignedIn()) {
+      tokenInp.value = '';
+      tokenInp.type = 'password';
+      const togBtn = $('btn-toggle-cloud-token');
+      if (togBtn) togBtn.textContent = t('showBtn');
+    }
+    updateCloudSyncUi();
+    openModal('modal-cloud-sync');
+  }
+
+  async function runCloudSync(opts) {
+    if (!CloudSync || !CloudSync.isSignedIn()) return null;
+    const quiet = Boolean(opts && opts.quiet);
+    const errIn = $('cloud-signed-in-error');
+    if (errIn && !quiet) {
+      errIn.textContent = '';
+      errIn.classList.add('hidden');
+    }
+    try {
+      const result = await CloudSync.syncNow();
+      lastAutoSyncMs = Date.now();
+      await reloadData();
+      if (state.view === 'library') renderLibrary();
+      else if (state.view === 'create') renderCreateView();
+      else if (state.view === 'history') renderHistoryView();
+      updateCloudSyncUi();
+      if (!quiet) {
+        showToast(t('toastCloudSynced', {
+          docs: result.counts.documents,
+          folders: result.counts.folders
+        }), 'success');
+      }
+      return result;
+    } catch (err) {
+      updateCloudSyncUi();
+      if (!quiet) {
+        if (errIn) {
+          errIn.textContent = err && err.message ? err.message : 'Sync failed.';
+          errIn.classList.remove('hidden');
+        }
+        showToast(err && err.message ? err.message : 'Sync failed.', 'error');
+      }
+      return null;
+    }
+  }
+
+  function scheduleCloudSync(delayMs) {
+    if (!CloudSync || !CloudSync.isSignedIn()) return;
+    if (global.navigator && global.navigator.onLine === false) return;
+    if (cloudSyncTimer) clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = setTimeout(() => {
+      cloudSyncTimer = null;
+      runCloudSync({ quiet: true });
+    }, typeof delayMs === 'number' ? delayMs : 2200);
   }
 
   // ---------- Library, Readiness, Reminders & Occlusion Decks ----------
@@ -613,9 +748,12 @@
     });
     sec.querySelectorAll('.btn-occ-del').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        await Storage.occlusionDecks.delete(btn.dataset.id);
+        const deckId = btn.dataset.id;
+        await Storage.occlusionDecks.delete(deckId);
+        if (Storage.recordTombstone) Storage.recordTombstone('occlusionDecks', deckId);
         await reloadData();
         renderOcclusionDecksSection();
+        scheduleCloudSync();
       });
     });
   }
@@ -630,12 +768,15 @@
     if (!clean) return null;
     const existing = state.folders.find((f) => f.name.toLowerCase() === clean.toLowerCase());
     if (existing) return existing;
+    const now = Date.now();
     const nextFolder = {
       id: Storage.uid('fld'),
       name: clean,
-      createdAt: Date.now()
+      createdAt: now,
+      updatedAt: now
     };
     state.folders = Storage.saveFolders(state.folders.concat([nextFolder]));
+    scheduleCloudSync();
     return nextFolder;
   }
 
@@ -643,8 +784,9 @@
     const clean = String(newName || '').trim();
     if (!clean) return false;
     state.folders = Storage.saveFolders(
-      state.folders.map((f) => (f.id === id ? Object.assign({}, f, { name: clean }) : f))
+      state.folders.map((f) => (f.id === id ? Object.assign({}, f, { name: clean, updatedAt: Date.now() }) : f))
     );
+    scheduleCloudSync();
     return true;
   }
 
@@ -656,16 +798,19 @@
     const affected = state.documents.filter((d) => d.folderId === id);
     for (const doc of affected) {
       doc.folderId = null;
+      doc.updatedAt = Date.now();
       await Storage.documents.save(doc);
     }
 
     state.folders = Storage.saveFolders(state.folders.filter((f) => f.id !== id));
+    if (Storage.recordTombstone) Storage.recordTombstone('folders', id);
     if (state.libraryFolderFilter === id) state.libraryFolderFilter = 'ALL';
     if (state.createFolderFilter === id) state.createFolderFilter = 'ALL';
     await reloadData();
     renderLibrary();
     if (state.view === 'create') renderCreateView();
     showToast(t('toastFolderDeleted'), 'success');
+    scheduleCloudSync();
   }
 
   async function moveDocumentsToFolder(docIds, targetFolderId, silent) {
@@ -679,6 +824,7 @@
       const doc = state.documents.find((d) => d.id === id);
       if (!doc) continue;
       doc.folderId = finalFolderId;
+      doc.updatedAt = Date.now();
       await Storage.documents.save(doc);
       updated++;
     }
@@ -687,6 +833,7 @@
       await reloadData();
       renderLibrary();
       if (state.view === 'create') renderCreateView();
+      scheduleCloudSync();
       if (!silent) {
         showToast(
           targetFolder ? t('toastMovedToFolder', { name: targetFolder.name }) : t('toastMovedUnfiled'),
@@ -1067,11 +1214,13 @@
 
   async function deleteDocument(id) {
     await Storage.documents.delete(id);
+    if (Storage.recordTombstone) Storage.recordTombstone('documents', id);
     state.selectedDocIds.delete(id);
     state.createSelectedDocIds.delete(id);
     await reloadData();
     renderLibrary();
     showToast(t('toastDocRemoved'), 'success');
+    scheduleCloudSync();
   }
 
   async function handleFileUploads(fileList) {
@@ -1100,6 +1249,7 @@
           startExamSession(sharedExam);
           switchView('arena');
           showToast(t('toastSharedQuizLoaded', { title: sharedExam.title }), 'success');
+          scheduleCloudSync();
           return;
         }
 
@@ -1116,6 +1266,7 @@
           parsedImg.id = Storage.uid('doc');
           parsedImg.subject = subjectVal;
           parsedImg.folderId = activeUploadFolderId;
+          parsedImg.updatedAt = Date.now();
           parsedImg.topics = PdfParser.deriveTopics ? PdfParser.deriveTopics(parsedImg.pages) : [];
           await Storage.documents.save(parsedImg);
           state.selectedDocIds.add(parsedImg.id);
@@ -1132,6 +1283,7 @@
           parsedOffice.id = Storage.uid('doc');
           parsedOffice.subject = subjectVal;
           parsedOffice.folderId = activeUploadFolderId;
+          parsedOffice.updatedAt = Date.now();
           await Storage.documents.save(parsedOffice);
           state.selectedDocIds.add(parsedOffice.id);
           state.createSelectedDocIds.add(parsedOffice.id);
@@ -1149,6 +1301,7 @@
         parsed.id = Storage.uid('doc');
         parsed.subject = subjectVal;
         parsed.folderId = activeUploadFolderId;
+        parsed.updatedAt = Date.now();
         await Storage.documents.save(parsed);
         if (rawBuf) state.rawPdfBuffers.set(parsed.id, rawBuf);
         state.selectedDocIds.add(parsed.id);
@@ -1173,6 +1326,7 @@
       suggestExamTitle();
       showToast(`${added} PDF / file added!`, 'success');
       trackEvent('upload-material', 'Uploaded Study Material');
+      scheduleCloudSync();
     }
   }
 
@@ -1197,11 +1351,13 @@
       doc.wordCount = result.wordCount;
       doc.warning = result.warning;
       doc.topics = PdfParser.deriveTopics ? PdfParser.deriveTopics(result.pages) : [];
+      doc.updatedAt = Date.now();
       await Storage.documents.save(doc);
       await reloadData();
       renderLibrary();
       if (state.previewDocId === doc.id) openDocPreview(doc.id);
       showToast(t('ocrSuccessToast', { words: doc.wordCount }), 'success');
+      scheduleCloudSync();
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
@@ -1227,6 +1383,7 @@
   async function loadSamplePdfs() {
     const samples = SampleData.getSampleDocuments();
     for (const s of samples) {
+      s.updatedAt = Date.now();
       await Storage.documents.save(s);
       state.createSelectedDocIds.add(s.id);
     }
@@ -1235,6 +1392,7 @@
     if (state.view === 'library') renderLibrary();
     if (state.view === 'create') renderCreateView();
     showToast(t('toastSamplesLoaded'), 'success');
+    scheduleCloudSync();
   }
 
   // ---------- Document Preview Modal ----------
@@ -2232,6 +2390,7 @@
 
     exam.status = 'completed';
     exam.savedState = null;
+    exam.updatedAt = Date.now();
     await Storage.exams.save(exam);
     await Storage.attempts.save(attempt);
 
@@ -2245,6 +2404,7 @@
     Storage.recordStudyActivity(questions.length);
 
     await reloadData();
+    scheduleCloudSync();
 
     state.activeResultsExam = exam;
     state.activeAttempt = attempt;
@@ -4342,10 +4502,12 @@
       const doc = state.documents.find((d) => d.id === state.previewDocId);
       if (!doc) return;
       doc.subject = $('preview-subject-edit').value.trim() || 'General';
+      doc.updatedAt = Date.now();
       await Storage.documents.save(doc);
       await reloadData();
       renderLibrary();
       showToast(t('toastSubjectUpdated'), 'success');
+      scheduleCloudSync();
     });
 
     $('btn-preview-delete-doc').addEventListener('click', async () => {
@@ -4398,7 +4560,8 @@
         pages: parsedPages,
         fullText,
         needsOcr: false,
-        addedAt: Date.now()
+        addedAt: Date.now(),
+        updatedAt: Date.now()
       };
       await Storage.documents.save(doc);
       state.selectedDocIds.add(doc.id);
@@ -4407,6 +4570,7 @@
       closeAllModals();
       renderLibrary();
       showToast(t('toastNotesAdded', { title }), 'success');
+      scheduleCloudSync();
     });
 
     $('btn-open-exam-dates').addEventListener('click', openExamDatesModal);
@@ -4439,6 +4603,7 @@
       closeAllModals();
       renderExamCountdownBar();
       showToast(t('toastDatesSaved'), 'success');
+      scheduleCloudSync();
     });
 
     if ($('btn-export-all-ics')) {
@@ -4512,6 +4677,101 @@
         renderOcclusionDecksSection();
         showToast(t('toastOccSaved'), 'success');
         trackEvent('saved-occlusion', 'Saved Diagram Occlusion');
+        scheduleCloudSync();
+      });
+    }
+
+    // Cloud Sync Modal Events
+    if ($('btn-open-cloud-sync')) {
+      $('btn-open-cloud-sync').addEventListener('click', openCloudSyncModal);
+    }
+    if ($('btn-mobile-sync')) {
+      $('btn-mobile-sync').addEventListener('click', openCloudSyncModal);
+    }
+    if ($('btn-settings-cloud-sync')) {
+      $('btn-settings-cloud-sync').addEventListener('click', () => {
+        closeAllModals();
+        openCloudSyncModal();
+      });
+    }
+    if ($('btn-toggle-cloud-token') && $('cloud-token-input')) {
+      $('btn-toggle-cloud-token').addEventListener('click', () => {
+        const inp = $('cloud-token-input');
+        const show = inp.type === 'password';
+        inp.type = show ? 'text' : 'password';
+        $('btn-toggle-cloud-token').textContent = show ? t('hideBtn') : t('showBtn');
+      });
+    }
+
+    const handleCloudSignIn = async () => {
+      if (!CloudSync) return;
+      const inp = $('cloud-token-input');
+      const errOut = $('cloud-sync-error');
+      const btn = $('btn-cloud-signin');
+      const token = inp ? inp.value.trim() : '';
+      if (errOut) { errOut.textContent = ''; errOut.classList.add('hidden'); }
+      if (!token) {
+        showToast(t('toastCloudTokenEmpty'), 'warning');
+        return;
+      }
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = t('cloudSigningInBtn');
+      }
+      try {
+        const res = await CloudSync.signIn(token);
+        lastAutoSyncMs = Date.now();
+        await reloadData();
+        renderLibrary();
+        if (state.view === 'create') renderCreateView();
+        else if (state.view === 'history') renderHistoryView();
+        updateCloudSyncUi();
+        showToast(t('toastCloudSignedIn', { user: res.state.username }), 'success');
+      } catch (err) {
+        if (errOut) {
+          errOut.textContent = err && err.message ? err.message : 'Sign-in failed.';
+          errOut.classList.remove('hidden');
+        }
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = t('cloudSignInBtn');
+        }
+      }
+    };
+
+    if ($('btn-cloud-signin')) {
+      $('btn-cloud-signin').addEventListener('click', handleCloudSignIn);
+    }
+    if ($('cloud-token-input')) {
+      $('cloud-token-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleCloudSignIn();
+        }
+      });
+    }
+    if ($('btn-cloud-sync-now')) {
+      $('btn-cloud-sync-now').addEventListener('click', async () => {
+        const btn = $('btn-cloud-sync-now');
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = t('cloudSyncingBtn');
+        }
+        await runCloudSync({ quiet: false });
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = t('cloudSyncNowBtn');
+        }
+      });
+    }
+    if ($('btn-cloud-signout')) {
+      $('btn-cloud-signout').addEventListener('click', () => {
+        if (!CloudSync) return;
+        CloudSync.signOut();
+        updateCloudSyncUi();
+        closeAllModals();
+        showToast(t('toastCloudSignedOut'), 'success');
       });
     }
 
@@ -4729,6 +4989,16 @@
     });
     global.addEventListener('online', () => {
       showToast(t('toastOnline'), 'success');
+      if (CloudSync && CloudSync.isSignedIn()) {
+        runCloudSync({ quiet: true });
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && CloudSync && CloudSync.isSignedIn() && navigator.onLine) {
+        if (Date.now() - lastAutoSyncMs > 90 * 1000) {
+          runCloudSync({ quiet: true });
+        }
+      }
     });
   }
 
@@ -4742,6 +5012,9 @@
     await reloadData();
     const openedShared = await checkSharedQuizHash();
     if (!openedShared) renderLibrary();
+    if (CloudSync && CloudSync.isSignedIn() && navigator.onLine) {
+      runCloudSync({ quiet: true });
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);
